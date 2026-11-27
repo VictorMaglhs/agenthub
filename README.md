@@ -1,0 +1,190 @@
+<div align="center">
+
+# 🧠 AgentHub
+
+**Veja seus agentes do Claude Code trabalhando — ao vivo, como uma rede neural.**
+
+Sessões, subagentes, ferramentas e consumo de tokens em uma única janela, com chat por sessão.
+Gratuito, open source e roda no **Windows, macOS e Linux**.
+
+![AgentHub em ação](docs/screenshots/rede.png)
+
+</div>
+
+---
+
+## ✨ O que ele faz
+
+| | |
+|---|---|
+| 🕸️ **Rede viva** | Cada projeto, sessão, subagente e ferramenta vira um nó. Quem está trabalhando pulsa; as conexões acendem quando uma ferramenta é usada. |
+| 📊 **Consumo de tokens** | Quanto cada sessão e cada agente gastou hoje, tamanho do contexto e alerta quando passa de 150k (hora de compactar). |
+| 💬 **Chat por sessão** | Clique numa sessão e continue a conversa dali mesmo — com modo de permissão, modelo e contexto à vista. |
+| ⑂ **Ramificar conversas** | Crie uma cópia de uma conversa para testar outro caminho sem perder a original. |
+| 🗂️ **Workspaces** | Separe grupos de pastas (trabalho, pessoal…) e alterne com `Ctrl+1..9`. |
+| 📦 **Arquivo** | Esconda conversas antigas sem apagar nada; elas voltam sozinhas se forem usadas de novo. |
+| 💡 **Economia** | Se você usa [Headroom](https://github.com/chopratejas/headroom) ou [RTK](https://github.com/rtk-ai/rtk), mostra quantos tokens eles economizaram. |
+
+> **Olhar não custa nada.** O AgentHub só lê arquivos locais do Claude Code (`~/.claude/projects`).
+> Tokens só são gastos quando você **envia uma mensagem** pelo chat.
+
+---
+
+## 📸 Telas
+
+| Rede de agentes | Chat da sessão |
+|---|---|
+| ![Rede](docs/screenshots/rede.png) | ![Chat](docs/screenshots/chat.png) |
+
+| Painel de uso | Menu de ações |
+|---|---|
+| ![Uso](docs/screenshots/painel-uso.png) | ![Menu](docs/screenshots/menu.png) |
+
+---
+
+## 🚀 Instalação
+
+### Pré-requisitos
+
+1. **Python 3.10+** com Tkinter (já vem junto na maioria das instalações).
+2. **[Claude Code](https://docs.anthropic.com/claude-code)** instalado e usado pelo menos uma vez (o comando `claude` precisa estar no PATH).
+
+### Windows
+
+```powershell
+git clone https://github.com/SEU-USUARIO/AgentHub.git
+cd AgentHub
+pip install -r requirements.txt   # opcional: colar imagens no chat
+pythonw agenthub.pyw              # abre sem janela de console
+```
+
+> Dica: crie um atalho na área de trabalho com o destino `pythonw.exe "C:/caminho/AgentHub/agenthub.pyw"`.
+
+### macOS
+
+```bash
+brew install python-tk            # se o Python veio do Homebrew
+git clone https://github.com/SEU-USUARIO/AgentHub.git
+cd AgentHub
+pip3 install -r requirements.txt
+python3 agenthub.pyw
+```
+
+### Linux
+
+```bash
+sudo apt install python3-tk       # Debian/Ubuntu (Fedora: sudo dnf install python3-tkinter)
+git clone https://github.com/SEU-USUARIO/AgentHub.git
+cd AgentHub
+pip3 install -r requirements.txt
+python3 agenthub.pyw
+```
+
+### Conferindo se está tudo certo
+
+```bash
+python agenthub.pyw --selftest
+```
+
+Ele lê suas sessões sem abrir janela e mostra algo como `ok: 7 sessões, 38 subagentes, 3,3M tokens hoje`.
+
+---
+
+## 🧭 Como usar
+
+### Na rede
+
+| Ação | Como |
+|---|---|
+| Zoom | roda do mouse |
+| Mover a visão | arrastar o fundo |
+| Ver detalhes / conversar | clique no nó |
+| Mostrar as ferramentas de um agente | duplo clique (ou `T`) |
+| Mover um nó | arrastar (ele fica onde você soltar) |
+| Menu de ações | botão direito |
+
+### Cores e estados
+
+- 🔵 **Trabalhando** — o agente está escrevendo agora.
+- 🔷 **Esperando você** — sessão aberta aguardando resposta.
+- ⚪ **Concluído / fechada** — terminou.
+- 🔴 **Contexto grande** — passou de 150k tokens; vale compactar.
+
+### Atalhos (com o mouse sobre um nó)
+
+| Tecla | Faz |
+|---|---|
+| `Enter` / `Espaço` | abrir |
+| `F` | fixar / soltar o nó |
+| `F2` | renomear |
+| `R` | ramificar a conversa |
+| `A` | arquivar |
+| `T` | mostrar / esconder ferramentas |
+| `P` | ligar / desligar a física |
+| `C` | centralizar a visão |
+| `Shift` + botão direito | marcar vários nós |
+| `Shift+R` / `Shift+A` | ramificar / arquivar os marcados |
+| `Shift+F` | soltar todos |
+| `Shift+Tab` | trocar o modo de permissão do chat |
+| `Ctrl+R` | atualizar agora |
+| `Ctrl+1..9` | trocar de workspace |
+| `Ctrl+Enter` (`⌘+Enter` no Mac) | enviar mensagem no chat |
+| `Esc` | fechar / limpar marcas |
+
+Os atalhos também ficam fixos no canto da janela — segure `Shift` ou `Ctrl` para ver quais valem naquele momento.
+
+### Modos de permissão do chat
+
+| Modo | O que o Claude pode fazer |
+|---|---|
+| ✋ pede permissão | nada sem você aprovar (ferramentas negadas) |
+| ✎ aceita edições | editar arquivos sozinho |
+| ◇ só planeja | apenas planejar, sem mexer em nada |
+| ⚡ automático | tudo, sem perguntar |
+
+### Painel ⚙
+
+- **Uso** — tokens de hoje por sessão e por modelo.
+- **Economia** — ganhos do Headroom / RTK (se instalados).
+- **Projetos** — quais pastas entram na rede, por workspace.
+- **Conversas** — lista de todas as conversas.
+- **Arquivo** — conversas arquivadas.
+- **Ações** — atualizar, manter a janela na frente, física etc.
+
+---
+
+## 🔒 Privacidade
+
+- Tudo roda **na sua máquina**. Não existe servidor do AgentHub.
+- As preferências ficam em `~/.agenthub/` (layout, nomes que você deu às sessões, conversas abertas).
+- O chat usa o seu próprio `claude` instalado, com a sua conta.
+
+---
+
+## ❓ Problemas comuns
+
+| Sintoma | Solução |
+|---|---|
+| A rede aparece vazia | Use o Claude Code pelo menos uma vez e confira se existe `~/.claude/projects`. Em **⚙ → Projetos**, adicione a pasta onde ficam seus projetos. |
+| `No module named tkinter` | Instale o Tk do seu sistema (veja Instalação). |
+| O chat não responde | Rode `claude --version` no terminal; o comando precisa estar no PATH. |
+| Colar imagem não funciona | `pip install pillow` (no Linux, também `sudo apt install xclip`). |
+
+---
+
+## 🤝 Contribuindo
+
+Pull requests são bem-vindos! O app é um único arquivo (`agenthub.pyw`) em Python + Tkinter, sem dependências obrigatórias.
+
+1. Faça um fork e crie uma branch.
+2. Rode `python agenthub.pyw --selftest` antes de abrir o PR.
+3. Descreva o que mudou e, se for visual, anexe um print.
+
+---
+
+## 📄 Licença
+
+[MIT](LICENSE) — use, modifique e distribua à vontade.
+
+> AgentHub é um projeto independente da comunidade, sem vínculo com a Anthropic.
+> "Claude" e "Claude Code" são marcas da Anthropic.

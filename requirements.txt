@@ -1,0 +1,2 @@
+# opcional: colar imagens no chat (Ctrl+V)
+pillow>=10
