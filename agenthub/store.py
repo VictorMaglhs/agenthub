@@ -6,6 +6,16 @@ from pathlib import Path
 from .config import APP_DIR, HOME, PROJ_DIR
 
 
+MARKERS = {"composer.json": "PHP", "package.json": "Node", "requirements.txt": "Python", "pyproject.toml": "Python",
+           "go.mod": "Go", "docker-compose.yml": "Docker", "graphify-out": "graphify", "CLAUDE.md": "CLAUDE.md",
+           ".claude/agents": "agentes próprios"}
+
+
+def is_project(d):
+    """Pasta que já é um projeto (git ou arquivo de stack): escolhida como raiz, vira um projeto só."""
+    return any((d / k).exists() for k in (".git", *MARKERS))
+
+
 def proj_of(cwd):
     try:
         c = Path(cwd).resolve()
@@ -13,7 +23,8 @@ def proj_of(cwd):
         return None
     for r in ROOTS:
         try:
-            return c.relative_to(r.resolve()).parts[0]
+            rel = c.relative_to(r.resolve())
+            return r.name if is_project(r) else rel.parts[0]
         except (ValueError, IndexError, OSError):
             continue
     return None
@@ -134,10 +145,16 @@ def load_roots():
     return ROOTS
 
 
-def other_roots():
-    """Pastas raiz das outras workspaces: sessões lá dentro não aparecem nesta."""
-    me = {str(r) for r in ROOTS}
-    return [Path(r) for n, w in workspaces().items() if n != cur_ws() for r in w.get("roots", []) if r not in me]
+def all_roots():
+    """Pastas raiz de todas as workspaces (menos Avulsas): sessão fora delas é avulsa."""
+    return [Path(r) for n, w in workspaces().items() if n != AVUL for r in w.get("roots", [])]
+
+
+def in_ws(cwd):
+    """A sessão pertence à workspace atual? Avulsas fica com o que não cai em nenhuma raiz das outras."""
+    if cur_ws() == AVUL:
+        return under(cwd, [AVULSAS]) or not under(cwd, all_roots())
+    return under(cwd, ROOTS)
 
 
 def under(cwd, roots):
@@ -156,6 +173,9 @@ def project_dirs():
     confundem (o id é o nome); se isso acontecer, trocar o id para incluir a raiz."""
     out = []
     for r in ROOTS:
+        if is_project(r):
+            out.append((r, r))
+            continue
         try:
             out += [(r, d) for d in sorted(r.glob("*"), key=lambda x: x.name.lower())
                     if d.is_dir() and not d.name.startswith(".")]

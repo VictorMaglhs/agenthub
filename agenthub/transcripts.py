@@ -9,7 +9,7 @@ from itertools import chain
 from pathlib import Path
 
 from .config import ACTIVE_S, HOME, KEEP_DAYS, MAX_SESSIONS, PROJECTS
-from .store import AVUL, AVULSAS, ROOTS, cur_ws, load_arq, load_forks, load_hidden, load_names, other_roots, prefs, proj_of, project_dirs, under
+from .store import MARKERS, ROOTS, in_ws, load_arq, load_forks, load_hidden, load_names, prefs, proj_of, project_dirs
 from .theme import proj_color
 
 
@@ -254,10 +254,10 @@ class Transcripts:
     def graph(self):
         """Nós reais: sessões recentes de hoje e os subagentes delas, ligados a quem os delegou."""
         now = time.time()
-        arq, others, names = load_arq(), other_roots(), load_names()
+        arq, names, hidden = load_arq(), load_names(), load_hidden()
         cand = sorted((a for a in self.agents.values() if not a.sub and
                         not (a.sid in arq and a.mtime <= arq[a.sid].get("t", 0) + 5) and
-                        (under(a.cwd, [AVULSAS]) if cur_ws() == AVUL else (proj_of(a.cwd) or not under(a.cwd, others)))),
+                        in_ws(a.cwd) and proj_of(a.cwd) not in hidden),  # projeto desmarcado leva as sessões junto
                        key=lambda a: -a.mtime)
         kept = set(prefs().get("kept", []))
         mains = cand[:MAX_SESSIONS] + [a for a in cand[MAX_SESSIONS:] if a.sid in kept]
@@ -268,7 +268,6 @@ class Transcripts:
         root_of = {d.name: r for r, d in pairs}
         many = len(ROOTS) > 1
         pcol = {d.name: proj_color(i) for i, d in enumerate(projs)}  # cor pela lista completa: ocultar não troca cores
-        hidden = load_hidden()
         projs = [d for d in projs if d.name not in hidden]
         ran = {b.meta.get("agentType") for b in self.agents.values() if b.sub and b.sid in sids}
         for a in list(self.agents.values()):
@@ -341,15 +340,12 @@ def agent_defs(cwd):
     """Agentes do .claude/agents do projeto (sobe a partir do cwd); os globais ficam na célula própria."""
     out = {}
     for p in chain([Path(cwd)], Path(cwd).parents) if cwd else []:
+        if p == HOME:  # ~/.claude/agents são os globais, não do projeto
+            break
         if (p / ".claude/agents").is_dir():
             out.update(_defs_in(str(p / ".claude/agents")))
             break
     return out
-
-
-MARKERS = {"composer.json": "PHP", "package.json": "Node", "requirements.txt": "Python", "pyproject.toml": "Python",
-           "go.mod": "Go", "docker-compose.yml": "Docker", "graphify-out": "graphify", "CLAUDE.md": "CLAUDE.md",
-           ".claude/agents": "agentes próprios"}
 
 
 def project_desc(d):

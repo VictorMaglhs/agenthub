@@ -7,6 +7,8 @@
 Sessões, subagentes, ferramentas e consumo de tokens em uma única janela, com chat por sessão.
 Gratuito, open source e roda no **Windows, macOS e Linux**.
 
+![AgentHub em ação](docs/screenshots/rede.png)
+
 </div>
 
 ---
@@ -25,6 +27,18 @@ Gratuito, open source e roda no **Windows, macOS e Linux**.
 
 > **Olhar não custa nada.** O AgentHub só lê arquivos locais do Claude Code (`~/.claude/projects`).
 > Tokens só são gastos quando você **envia uma mensagem** pelo chat.
+
+---
+
+## 📸 Telas
+
+| Rede de agentes | Chat da sessão |
+|---|---|
+| ![Rede](docs/screenshots/rede.png) | ![Chat](docs/screenshots/chat.png) |
+
+| Painel de uso | Menu de ações |
+|---|---|
+| ![Uso](docs/screenshots/painel-uso.png) | ![Menu](docs/screenshots/menu.png) |
 
 ---
 
@@ -144,7 +158,7 @@ Os atalhos também ficam fixos no canto da janela — segure `Shift` ou `Ctrl` p
 
 - **Uso** — tokens de hoje por sessão e por modelo.
 - **Economia** — ganhos do Headroom / RTK (se instalados).
-- **Projetos** — quais pastas entram na rede, por workspace.
+- **Projetos** — quais pastas entram na rede, por workspace. Uma pasta com várias subpastas vira uma lista de projetos; uma pasta que já é um projeto (tem `.git`, `package.json`, `CLAUDE.md`…) entra como um projeto só. Sessões abertas fora das pastas de todas as workspaces ficam só em **Avulsas**.
 - **Conversas** — lista de todas as conversas.
 - **Arquivo** — conversas arquivadas.
 - **Ações** — atualizar, manter a janela na frente, física etc.
