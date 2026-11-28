@@ -30,8 +30,12 @@ res = []
 
 def step(name, cmd, env_=env, ok_codes=(0,)):
     print(f"\n=== {name} ===", flush=True)
-    p = subprocess.run(cmd, cwd=ROOT, env=env_)
-    res.append((name, p.returncode in ok_codes))
+    try:  # passo travado (ex.: janela esperando clique) vira falha em vez de prender a bateria
+        p = subprocess.run(cmd, cwd=ROOT, env=env_, timeout=180)
+        res.append((name, p.returncode in ok_codes))
+    except subprocess.TimeoutExpired:
+        print("travou: passou de 180 s e foi encerrado", flush=True)
+        res.append((name + " (travou)", False))
 
 
 step("testes unitários", [sys.executable, "-m", "unittest", "-v"])

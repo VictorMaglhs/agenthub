@@ -35,7 +35,7 @@ def spy(cmd, *a, **k):
 appmod.subprocess.Popen = spy
 appmod.open_sessions = lambda: {sids["api"]: {}, sids["site"]: {}}  # duas "abertas, esperando você"
 now = dt.datetime.now(dt.timezone.utc)
-appmod.headroom = lambda: dict(up=True, req=0, saved=0, usd=0, pct=0, polled=now.isoformat(),
+appmod.headroom = lambda fresh=False: dict(up=True, req=0, saved=0, usd=0, pct=0, polled=now.isoformat(),
                                five=dict(utilization_pct=38, resets_at=(now + dt.timedelta(hours=2.6)).isoformat()),
                                week=dict(utilization_pct=64, resets_at=(now + dt.timedelta(hours=80)).isoformat()))
 appmod.rtk = lambda: None
@@ -88,7 +88,8 @@ def t_rede():
     n = a.net.nodes
     st = {k: v["st"] for k, v in n.items()}
     check("estado: sessão gravando agora = trabalhando", st.get(sids["loja"]) == "active", st.get(sids["loja"]))
-    check("estado: aberta e parada = esperando você", st.get(sids["api"]) == "wait" and st.get(sids["site"]) == "wait")
+    check("estado: aberta e parada = esperando você", st.get(sids["api"]) == "wait" and st.get(sids["site"]) == "wait",
+          (st.get(sids["api"]), st.get(sids["site"]), sorted(a.slow.get("open", {}))))
     fechadas = [k for k, v in n.items() if v["st"] == "closed"]
     check("estado: sem janela aberta = fechada", len(fechadas) == 1, fechadas)
     check("subagentes ligados a quem delegou", all(v.get("parent") for v in n.values() if v.get("sub") and not k_proj(v)))
@@ -129,6 +130,9 @@ def t_painel_check():
     check("painel ⚙ abre na aba Uso", a.panel.winfo_manager() == "place")
     check("layout: painel inteiro dentro da janela", inside(a.panel))
     shot("painel-uso.png")
+    a.ptabs.select("Ações")
+    r.update()
+    shot("painel-acoes.png")
     a._toggle_panel(False)
     a._menu(node_event(sids["api"]))
 
@@ -173,6 +177,42 @@ def t_avulsas_check():
     key(str(list(store.workspaces()).index("Pessoal") + 1), state=4)
 
 
+def t_aba():
+    for i, tab in ((sids["api"], "Atividade"), (sids["loja"], None), (sids["api"], None)):
+        a.net.sel = i
+        a.show_details()
+        if tab:
+            a.ctabs.select(tab)
+    check("voltar a uma sessão reabre a aba que estava", a.ctabs.cur == "Atividade", a.ctabs.cur)
+    p = next(k for k in a.net.nodes if k.startswith("#proj#"))
+    for i, tab in ((p, "Conversa"), (sids["api"], None), (None, None), (p, None)):  # None = clique no vazio
+        a.net.sel = i
+        a.show_details()
+        if tab:
+            a.ctabs.select(tab)
+    check("voltar a um projeto reabre a aba Conversa", a.ctabs.cur == "Conversa", a.ctabs.cur)
+    q = [k for k in a.net.nodes if k.startswith("#proj#") and k != p and k not in a._tab_of][0]
+    a.net.sel = q
+    a.show_details()
+    check("projeto nunca aberto segue a última aba (Conversa)", a.ctabs.cur == "Conversa", a.ctabs.cur)
+    a._esc()
+
+
+def t_alerta():
+    def answer():
+        w = [x for x in r.winfo_children() if x.winfo_class() == "Toplevel"][-1]
+        shot("alerta.png")
+        next(c for c in w.winfo_children() if c.winfo_class() == "Checkbutton").invoke()
+        a._dlg_pick(True)  # sem tecla simulada: ela segue o foco do Windows e travava com você usando o PC
+        r.after(1500, lambda: w.winfo_exists() and w.destroy())  # se mesmo assim não fechar, falha em vez de travar
+    r.after(1200, answer)
+    v = a._confirm("Arquivar", "Arquivar teste?\n\nTexto de apoio.", key="teste")
+    check("alerta: Sim com 'não perguntar de novo' grava a resposta",
+          v is True and store.prefs().get("confirm", {}).get("teste") is True, store.prefs().get("confirm"))
+    check("alerta: com resposta gravada não pergunta", a._confirm("x", "y", key="teste") is True)
+    store.prefs(confirm={})
+
+
 def t_fim():
     novas = {f.name: f.read_bytes().count(b"\n") - c for f, c in lines_before.items() if f.read_bytes().count(b"\n") != c}
     check("tokens: nenhuma linha nova nos .jsonl (olhar não gastou nada)", not novas, novas)
@@ -181,7 +221,8 @@ def t_fim():
 
 
 steps = [(9000, t_rede), (300, t_chat), (2500, t_chat_check), (300, t_painel), (2000, t_painel_check),
-         (1200, t_menu_check), (500, t_atalhos), (4000, t_avulsas_check), (3000, t_fim)]
+         (1200, t_menu_check), (500, t_atalhos), (4000, t_avulsas_check), (1500, t_aba), (500, t_alerta),
+         (3000, t_fim)]
 
 
 def run(k=0):

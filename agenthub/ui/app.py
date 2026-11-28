@@ -96,8 +96,14 @@ class App:
             w_.bind("<ButtonPress-1>", lambda e: setattr(self, "_grab", (e.x_root - side.winfo_x(), e.y_root - side.winfo_y())))
             w_.bind("<B1-Motion>", lambda e: side.place_configure(x=max(0, e.x_root - self._grab[0]),
                                                                   y=max(0, e.y_root - self._grab[1])))
-        self.ctabs = Tabs(side, ["Conversa", "Resumo", "Atividade"],
-                          lambda nm: self.inp.focus_set() if nm == "Conversa" and hasattr(self, "inp") else None)
+        self._tab_of = {}  # última aba aberta em cada nó: voltar a ele reabre nela
+
+        def on_tab(nm):
+            if getattr(self, "_card_id", None):
+                self._tab_of[self._card_id] = nm
+            if nm == "Conversa" and hasattr(self, "inp"):
+                self.inp.focus_set()
+        self.ctabs = Tabs(side, ["Conversa", "Resumo", "Atividade"], on_tab)
         self.ctabs.bar.pack(fill="x", padx=12, pady=(0, 4))
         tk.Frame(side, bg=LINE, height=1).pack(fill="x")
         self.ctabs.body.pack(fill="both", expand=True, pady=(0, 12))
@@ -186,6 +192,23 @@ class App:
         tk.Label(self.ptabs.pages["Ações"], text="Dica: o botão direito do mouse abre estas ações em qualquer lugar. "
                  "Os atalhos ficam à esquerda da rede; segure Shift ou Ctrl para ver os que valem agora.", bg=PANEL, fg=FAINT, font=(F_UI, 8), wraplength=280,
                  justify="left").pack(anchor="w", padx=16, pady=(10, 0))
+        tk.Label(self.ptabs.pages["Ações"], text="Perguntar antes de", bg=PANEL, fg=MUTED,
+                 font=(F_UI, 8, "bold")).pack(anchor="w", padx=16, pady=(14, 2))
+        self._confirm_vars = {}
+        cfs = tk.Frame(self.ptabs.pages["Ações"], bg=PANEL)
+        cfs.pack(fill="x", padx=12)
+        for i, (key, label) in enumerate((("arquivar", "Arquivar conversa"), ("compactar_fechada", "Compactar"),
+                                          ("compactar", "Fechar a janela para compactar"),
+                           ("contexto", "Enviar com contexto grande"), ("excluir_ws", "Excluir workspace"))):
+            v = self._confirm_vars[key] = tk.BooleanVar(value=key not in prefs().get("confirm", {}))
+
+            def toggle(key=key, v=v):  # desmarcar sem resposta salva = segue sem perguntar (Sim)
+                cf = prefs().get("confirm", {})
+                cf.pop(key, None) if v.get() else cf.setdefault(key, True)
+                prefs(confirm=cf)
+            tk.Checkbutton(cfs, text=label, variable=v, command=toggle, bg=PANEL, fg=TEXT,
+                           selectcolor=BG, activebackground=PANEL, activeforeground=TEXT, font=(F_UI, 9), bd=0,
+                           highlightthickness=0).grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 12))
         r.bind("<Button-3>", self._menu)
         if MAC:  # no Tk do macOS o botão direito pode chegar como Button-2
             r.bind("<Button-2>", self._menu)
@@ -247,7 +270,7 @@ class App:
         show = not self.panel.winfo_manager() if show is None else show
         if show:
             self.panel.place(relx=1, x=-16, y=64, anchor="ne", width=460,
-                             height=min(350, max(260, self.root.winfo_height() - 80)))
+                             height=min(430, max(260, self.root.winfo_height() - 80)))
             self.panel.lift()
             self.tk.Misc.lift(self.gear)  # Canvas.lift mexe nos itens, não no widget
             self._gear_draw()
@@ -590,6 +613,8 @@ class App:
             ch["busy"], ch["log"] = False, [tuple(x) for x in ch.get("log", [])]
             if "allow" in ch:
                 ch["allow"] = set(ch["allow"])
+            if k.startswith("p:") and ch.get("sid"):  # versões antigas conversavam no próprio projeto: vai para a sessão
+                k = f"s:{ch['sid']}"
             self.chats[k] = ch
         w = st.get("win") or {}
         m = re.match(r"(\d+)x(\d+)([+-]-?\d+)([+-]-?\d+)", w.get("geometry") or "")
@@ -731,8 +756,9 @@ class App:
 
     def _ws_del(self):
         c, ws = cur_ws(), workspaces()
-        if c == AVUL or len([k for k in ws if k != AVUL]) < 2 or not self._ask_now("Excluir workspace", f"Excluir a workspace {c}?\n\nSó a configuração "
-                                             "(pastas e projetos visíveis) é apagada; sessões e arquivos ficam."):
+        if c == AVUL or len([k for k in ws if k != AVUL]) < 2 or not self._confirm("Excluir workspace", f"Excluir a workspace {c}?\n\nSó a configuração "
+                                             "(pastas e projetos visíveis) é apagada; sessões e arquivos ficam.",
+                                             key="excluir_ws", icon="!"):
             return
         ws.pop(c)
         prefs(workspaces=ws)
@@ -784,6 +810,56 @@ class App:
         w.update_idletasks()
         self._center(w, 420, w.winfo_reqheight())
         e.focus_set()
+        w.grab_set()
+        w.wait_window()
+        return out.get("v")
+
+    def _confirm(self, title, text, key=None, buttons=(("Sim", True), ("Não", False)), icon="?"):
+        """Confirmação no visual do monitor. Com key: oferece "não perguntar de novo" (⚙ → Ações volta a perguntar).
+        Fechar/Esc devolve None."""
+        if key and key in prefs().get("confirm", {}):
+            return prefs()["confirm"][key]
+        tk, out = self.tk, {}
+        w = tk.Toplevel(self.root, bg=PANEL)
+        w.title(title)
+        w.transient(self.root)
+        w.resizable(False, False)
+        head = tk.Frame(w, bg=PANEL)
+        head.pack(fill="x", padx=18, pady=(16, 4))
+        ic = tk.Canvas(head, width=30, height=30, bg=PANEL, highlightthickness=0)
+        ic.create_oval(1, 1, 29, 29, fill=WARN if icon == "!" else C_HUB, outline="")
+        ic.create_text(15, 15, text=icon, fill=BG, font=(F_UI, 12, "bold"))
+        ic.pack(side="left", padx=(0, 10))
+        first, _, rest = text.partition("\n\n")
+        tk.Label(head, text=first, bg=PANEL, fg=TEXT, font=(F_UI, 11, "bold"), anchor="w", justify="left",
+                 wraplength=360).pack(side="left", fill="x")
+        if rest:
+            tk.Label(w, text=rest, bg=PANEL, fg=MUTED, font=(F_UI, 9), anchor="w", justify="left",
+                     wraplength=380).pack(fill="x", padx=(58, 18))
+        skip = tk.BooleanVar(value=False)
+        if key:
+            tk.Checkbutton(w, text="Não perguntar de novo", variable=skip, bg=PANEL, fg=MUTED, selectcolor=BG,
+                           activebackground=PANEL, activeforeground=TEXT, font=(F_UI, 8), bd=0,
+                           highlightthickness=0).pack(anchor="w", padx=(54, 18), pady=(12, 0))
+        bar = tk.Frame(w, bg=PANEL)
+        bar.pack(fill="x", padx=16, pady=14)
+
+        def pick(v):
+            out["v"] = v
+            if key and skip.get():
+                prefs(confirm={**prefs().get("confirm", {}), key: v})
+                if key in getattr(self, "_confirm_vars", {}):
+                    self._confirm_vars[key].set(False)
+            w.destroy()
+        self._dlg_pick = pick  # o demo_gui responde por aqui
+        for i, (label, v) in enumerate(buttons):  # o primeiro é o principal; Enter escolhe ele
+            RoundButton(bar, label, lambda v=v: pick(v), C_HUB if i == 0 else LINE, fg=BG if i == 0 else TEXT, h=30,
+                        padx=18, font=(F_UI, 9, "bold" if i == 0 else "normal")).pack(side="right", padx=(8, 0))
+        w.bind("<Return>", lambda _: pick(buttons[0][1]))
+        w.bind("<Escape>", lambda _: w.destroy())
+        w.update_idletasks()
+        self._center(w, 460, w.winfo_reqheight())
+        w.focus_set()
         w.grab_set()
         w.wait_window()
         return out.get("v")
@@ -972,7 +1048,7 @@ class App:
     def _fit_floats(self):
         H = self.root.winfo_height()
         if self.panel.winfo_manager():
-            self.panel.place_configure(height=min(350, max(260, H - 80)))
+            self.panel.place_configure(height=min(430, max(260, H - 80)))
         if self.card.winfo_manager():
             i = self.card.place_info()
             if int(i["y"]) + int(i["height"]) > H - 8:
@@ -1240,17 +1316,20 @@ class App:
 
     def _compact(self):
         """Janela aberta não recebe comando de fora: fecha o processo dela (conversa fica salva) e compacta a original."""
-        from tkinter import messagebox
         c = self.cur
         s = self.slow.get("open", {}).get(c["hub"]) if c else None
         if s:
             if s.get("status") == "busy":
-                return messagebox.showwarning("Compactar", f"{s.get('name')} está trabalhando agora. "
-                                                           "Espere terminar e clique de novo.")
-            if not messagebox.askyesno("Compactar", f"A sessão {s.get('name')} está aberta.\n\nFechar a janela dela "
-                                       "e compactar? A conversa fica salva: depois reabra pelo histórico de sessões "
-                                       "(ou claude --resume) e ela volta resumida."):
+                return self._confirm("Compactar", f"{s.get('name')} está trabalhando agora.\n\n"
+                                                  "Espere terminar e clique de novo.", buttons=(("Ok", True),), icon="!")
+            if not self._confirm("Compactar", f"Fechar a janela de {s.get('name')} e compactar?\n\nA conversa fica "
+                                 "salva: depois reabra pelo histórico de sessões (ou claude --resume) e ela volta "
+                                 "resumida.", key="compactar"):
                 return
+        elif not c or not self._confirm("Compactar", f"Compactar {c['name']}?\n\nO Claude relê a conversa inteira "
+                                        "para resumir: numa sessão grande isso custa caro (já passou de US$ 7).",
+                                        key="compactar_fechada", icon="!"):
+            return
         self._close_pid = s.get("pid") if s else None
         self.inp.delete("1.0", "end")
         self.inp.insert("1.0", "/compact")
@@ -1336,9 +1415,8 @@ class App:
 
     def _ask(self, title, text):
         """Pergunta sim/não na thread da interface e espera a resposta (chamado pela thread do agente)."""
-        from tkinter import messagebox
         box, ev = {}, threading.Event()
-        self.root.after(0, lambda: (box.update(v=messagebox.askyesno(title, text, parent=self.root)), ev.set()))
+        self.root.after(0, lambda: (box.update(v=self._confirm(title, text, icon="!")), ev.set()))
         ev.wait()
         return box["v"]
 
@@ -1358,13 +1436,13 @@ class App:
             return
         ctx = self._chat_ctx(c, ch)
         if ctx > 80_000 and not msg.startswith("/") and time.time() - ch.get("big_ok", 0) > 1800:
-            from tkinter import messagebox
-            r = messagebox.askyesnocancel(
-                "Contexto grande", f"{c['name']} tem {fmt(ctx)} tokens de contexto, com {ch.get('model') or 'o modelo padrão'}. "
-                "Cada passo do agente relê tudo isso: com desconto de cache, mas soma rápido no limite de 5 h.\n\n"
-                "Sim: enviar nesta sessão (não pergunto de novo por 30 min)\n"
-                "Não: começar uma sessão nova no mesmo projeto, sem esse contexto, ligada a esta na rede\n"
-                "Cancelar: voltar e editar", parent=self.root)
+            r = self._confirm(
+                "Contexto grande", f"{c['name']} tem {fmt(ctx)} tokens de contexto.\n\nCom {ch.get('model') or 'o modelo padrão'}, "
+                "cada passo do agente relê tudo isso: com desconto de cache, mas soma rápido no limite de 5 h.\n\n"
+                "Enviar aqui: segue nesta sessão (não pergunto de novo por 30 min)\n"
+                "Sessão nova: mesmo projeto, sem esse contexto, ligada a esta na rede\n"
+                "Esc: voltar e editar", key="contexto", icon="!",
+                buttons=(("Enviar aqui", True), ("Sessão nova", False)))
             if r is None:
                 return
             if r:
@@ -1462,6 +1540,13 @@ class App:
                    "--allowedTools", ",".join(sorted(ch["allow"]))] + mode + (["--model", ch["model"]] if ch.get("model") else [])
             self._run(ch, cmd, c["cwd"], f"Liberei {', '.join(den)}. Continue a tarefa de onde parou.")
         ch["seen"] = utc_now()  # o que o monitor mandou já está no log: não repetir como "fora do monitor"
+        if c.get("proj") and ch["sid"] and self.chats.get(c["key"]) is ch:
+            # o projeto é pai das sessões: a conversa passa para a sessão criada e o projeto fica livre para outra
+            self.chats[f"s:{ch['sid']}"] = ch
+            self.chats[c["key"]] = dict(log=[], busy=False, sid=None)
+            self._say(ch, "ok", f"✔ Sessão {ch['sid'][:8]} criada: a conversa continua nela.")
+            self._goto = ch["sid"]
+            self.root.after(0, self._kick)
         if ch.get("stopped"):
             return
         if ch.get("fork") and c["hub"]:
@@ -1595,7 +1680,7 @@ class App:
 
     def _kick(self, force=False):
         if force:  # pedido do usuário: relê também o uso do plano (normalmente a cada SLOW_S)
-            self._last_slow = 0
+            self._last_slow, self._fresh = 0, True
             self.foot.config(text="⟳ Atualizando…", fg=C_HUB)
             self.upd_btn.config(text="⟳  Atualizando…")
         if self._busy:
@@ -1609,7 +1694,8 @@ class App:
             data, tot = self.tr.graph(), dict(self.tr.tot)
             if time.time() - self._last_slow > SLOW_S:
                 self._last_slow = time.time()
-                self.slow = dict(hr=headroom(), rtk=rtk(), pl=plugins(), open=open_sessions())
+                fresh, self._fresh = getattr(self, "_fresh", False), False
+                self.slow = dict(hr=headroom(fresh), rtk=rtk(), pl=plugins(), open=open_sessions())
                 self.st = settings()
             d = dict(data=data, tot=tot)
         except Exception as ex:
@@ -1645,7 +1731,7 @@ class App:
         self.total.config(text=fmt(total(t)))
         self.sub.config(text=f"{t['msgs']} respostas · cache lido {fmt(t['cr'])} · saída {fmt(t['out'])}")
         hr, age = self.slow["hr"], None
-        try:  # a % vem da Anthropic via Headroom; o monitor não força nova leitura
+        try:  # a % vem da Anthropic via Headroom; ⟳/Ctrl+R pede leitura nova
             pol = dt.datetime.fromisoformat(hr["polled"].replace("Z", "+00:00")).astimezone()
             age = int((dt.datetime.now(dt.timezone.utc) - pol).total_seconds() // 60)
         except Exception:
@@ -1713,9 +1799,11 @@ class App:
         self.card_title.config(text=n["name"])
         self.cur = self._chat_target(n)
         self._swap_draft()
+        # aba que você deixou neste nó; nó novo segue a última aba usada (lido antes do show(), que dispara on_tab)
+        want = self._tab_of.get(n["id"]) or self.ctabs.cur
         self.ctabs.show(["Resumo"] if tool else ["Resumo", "Atividade"] + (["Conversa"] if self.cur else []))
-        if not same:  # conversa abre direto no chat; o resumo virou a linha de infos do cabeçalho
-            self.ctabs.select("Conversa" if self.cur and not n.get("proj") else "Resumo")
+        if not same:
+            self.ctabs.select(want if want in self.ctabs.visible else "Conversa" if self.cur else "Resumo", force=True)
         tops = {t: t.yview()[0] if same else 0 for t in (self.txt, self.hist)}
         for t in tops:
             t.config(state="normal")
@@ -1878,8 +1966,8 @@ class App:
         if not ns:
             return
         q = f"Arquivar {ns[0]['name']}?" if len(ns) == 1 else f"Arquivar {len(ns)} conversas?"
-        if not self._ask_now("Arquivar", q + "\n\nSai da rede com os agentes e ferramentas. "
-                                         "Nada é apagado; dá para restaurar no ⚙ → Arquivo."):
+        if not self._confirm("Arquivar", q + "\n\nSai da rede com os agentes e ferramentas. "
+                                         "Nada é apagado; dá para restaurar no ⚙ → Arquivo.", key="arquivar"):
             return
         arq = load_arq()
         for n in ns:
@@ -1896,10 +1984,6 @@ class App:
         arq.pop(sid, None)
         save_arq(arq)
         self._kick()
-
-    def _ask_now(self, title, text):
-        from tkinter import messagebox
-        return messagebox.askyesno(title, text, parent=self.root)
 
     def _economy(self):
         w, hr, r, st = self._w, self.slow["hr"], self.slow["rtk"], self.st

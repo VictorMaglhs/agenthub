@@ -8,8 +8,11 @@ from .theme import fmt
 
 
 # ---------- coletores lentos ----------
-def headroom():
+def headroom(fresh=False):
+    """fresh: pede ao Headroom uma leitura nova do uso do plano (API de uso, não gasta token; ele limita a 1/min)."""
     try:
+        if fresh:
+            urllib.request.urlopen(HEADROOM_URL + "/subscription-window", timeout=5).close()
         with urllib.request.urlopen(HEADROOM_URL + "/stats", timeout=3) as r:
             full = json.load(r)
         s = full["summary"]
