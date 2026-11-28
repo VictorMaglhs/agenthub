@@ -1,0 +1,14 @@
+{
+  "name": "agenthub",
+  "owner": {
+    "name": "VictorMaglhs"
+  },
+  "description": "Marketplace do AgentHub: monitor ao vivo do Claude Code.",
+  "plugins": [
+    {
+      "name": "agenthub",
+      "source": "./",
+      "description": "Rede ao vivo das suas sessões, subagentes e ferramentas do Claude Code, com consumo de tokens e chat por sessão."
+    }
+  ]
+}

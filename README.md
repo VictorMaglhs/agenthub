@@ -49,33 +49,45 @@ Gratuito, open source e roda no **Windows, macOS e Linux**.
 1. **Python 3.10+** com Tkinter (já vem junto na maioria das instalações).
 2. **[Claude Code](https://docs.anthropic.com/claude-code)** instalado e usado pelo menos uma vez (o comando `claude` precisa estar no PATH).
 
-### Windows
+### Como plugin do Claude Code (recomendado)
+
+Dentro do Claude Code:
+
+```
+/plugin marketplace add VictorMaglhs/agenthub
+/plugin install agenthub@agenthub
+```
+
+Depois é só digitar `/agenthub`: a janela abre separada e o terminal fica livre.
+Os pré-requisitos acima continuam valendo (Python com Tkinter).
+
+### Windows (manual)
 
 ```powershell
-git clone https://github.com/SEU-USUARIO/AgentHub.git
-cd AgentHub
+git clone https://github.com/VictorMaglhs/agenthub.git
+cd agenthub
 pip install -r requirements.txt   # opcional: colar imagens no chat
 pythonw agenthub.pyw              # abre sem janela de console
 ```
 
 > Dica: crie um atalho na área de trabalho com o destino `pythonw.exe "C:/caminho/AgentHub/agenthub.pyw"`.
 
-### macOS
+### macOS (manual)
 
 ```bash
 brew install python-tk            # se o Python veio do Homebrew
-git clone https://github.com/SEU-USUARIO/AgentHub.git
-cd AgentHub
+git clone https://github.com/VictorMaglhs/agenthub.git
+cd agenthub
 pip3 install -r requirements.txt
 python3 agenthub.pyw
 ```
 
-### Linux
+### Linux (manual)
 
 ```bash
 sudo apt install python3-tk       # Debian/Ubuntu (Fedora: sudo dnf install python3-tkinter)
-git clone https://github.com/SEU-USUARIO/AgentHub.git
-cd AgentHub
+git clone https://github.com/VictorMaglhs/agenthub.git
+cd agenthub
 pip3 install -r requirements.txt
 python3 agenthub.pyw
 ```
@@ -174,10 +186,34 @@ Os atalhos também ficam fixos no canto da janela — segure `Shift` ou `Ctrl` p
 
 ## 🤝 Contribuindo
 
-Pull requests são bem-vindos! O app é um único arquivo (`agenthub.pyw`) em Python + Tkinter, sem dependências obrigatórias.
+Pull requests são bem-vindos! O app é Python + Tkinter, sem dependências obrigatórias.
+
+```
+AgentHub/
+├── .claude-plugin/
+│   ├── plugin.json        # manifesto do plugin
+│   └── marketplace.json   # permite /plugin marketplace add
+├── commands/
+│   └── agenthub.md        # comando /agenthub (abre a janela solta)
+├── agenthub/              # o app
+│   ├── __main__.py        # entrada: janela, --selftest, --launch
+│   ├── config.py          # plataforma, caminhos do Claude Code, tempos
+│   ├── theme.py           # cores, fontes, estados, formatação
+│   ├── store.py           # estado em ~/.agenthub (prefs, workspaces, nomes, arquivo)
+│   ├── transcripts.py     # leitura dos .jsonl e montagem do grafo
+│   ├── collectors.py      # Headroom, RTK, sessões abertas, dicas
+│   └── ui/
+│       ├── widgets.py     # botões arredondados, abas, markdown
+│       ├── net.py         # a rede (Canvas)
+│       └── app.py         # janela, painel, chat, ⚙
+├── agenthub.pyw           # atalho: duplo clique / pythonw
+└── tests/                 # python -m unittest
+```
+
+Regra das camadas: `config` → `theme`/`store` → `transcripts`/`collectors` → `ui`. Nada fora de `ui/` importa Tkinter.
 
 1. Faça um fork e crie uma branch.
-2. Rode `python agenthub.pyw --selftest` antes de abrir o PR.
+2. Rode `python -m unittest` e `python agenthub.pyw --selftest` antes de abrir o PR.
 3. Descreva o que mudou e, se for visual, anexe um print.
 
 ---
