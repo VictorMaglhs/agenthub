@@ -7,8 +7,6 @@
 Sessões, subagentes, ferramentas e consumo de tokens em uma única janela, com chat por sessão.
 Gratuito, open source e roda no **Windows, macOS e Linux**.
 
-![AgentHub em ação](docs/screenshots/rede.png)
-
 </div>
 
 ---
@@ -27,18 +25,6 @@ Gratuito, open source e roda no **Windows, macOS e Linux**.
 
 > **Olhar não custa nada.** O AgentHub só lê arquivos locais do Claude Code (`~/.claude/projects`).
 > Tokens só são gastos quando você **envia uma mensagem** pelo chat.
-
----
-
-## 📸 Telas
-
-| Rede de agentes | Chat da sessão |
-|---|---|
-| ![Rede](docs/screenshots/rede.png) | ![Chat](docs/screenshots/chat.png) |
-
-| Painel de uso | Menu de ações |
-|---|---|
-| ![Uso](docs/screenshots/painel-uso.png) | ![Menu](docs/screenshots/menu.png) |
 
 ---
 
