@@ -173,6 +173,10 @@ class App:
                             "cmd": dict(font=(F_MONO, 8), foreground=TEXT, background=BG, lmargin1=10, lmargin2=10,
                                         rmargin=10, spacing1=2, spacing3=10),
                             "cmdt": dict(foreground=FAINT, font=(F_UI, 7), spacing1=4),
+                            "hts": dict(foreground=FAINT, font=(F_MONO, 8)),
+                            "hfile": dict(foreground=TEXT, font=(F_MONO, 8, "bold")),
+                            "hcmd": dict(foreground=MUTED, font=(F_MONO, 8)),
+                            "hrow": dict(spacing1=3, spacing3=3),
                             **{k: dict(foreground=c, font=(F_UI, 8, "bold")) for k, (_, c) in STATE.items()}}.items():
                 t_.tag_configure(tag, **kw)
         self._out = self.txt
@@ -1855,6 +1859,8 @@ class App:
         for t in tops:
             t.config(state="normal")
             t.delete("1.0", "end")
+            for c in t.winfo_children():  # badges embutidos não somem com o delete
+                c.destroy()
         try:
             self._tool(n) if tool else self._agent(n)
         finally:
@@ -2128,14 +2134,34 @@ class App:
             self._olds_list(n)
         self._out = self.hist
         if n["tools"]:
+            import tkinter as tk
             w(("FERRAMENTAS USADAS\n", "h"))
-            for name, c, _, _ in n["tools"]:
-                self.hist.tag_configure("t" + name, foreground=tool_color(name), font=(F_UI, 9, "bold"))
-                w(("● ", "t" + name), (name, ""), (f"  ×{c}\n", "f"))
+            for name, c, _, _ in n["tools"]:  # pílula arredondada: nome na cor da ferramenta + contagem
+                col, cnt = tool_color(name), f"{c}"
+                wn, wc = self._kfont.measure(name), self._kfont.measure(cnt)
+                cv = tk.Canvas(self.hist, width=wn + wc + 32, height=24, bg=PANEL, highlightthickness=0)
+                rounded(cv, 1, 2, wn + wc + 31, 22, 10, fill=mix(PANEL, col, .14), outline=mix(PANEL, col, .4))
+                cv.create_oval(9, 9, 15, 15, fill=col, outline="")
+                cv.create_text(19, 12, text=name, anchor="w", fill=col, font=(F_UI, 8, "bold"))
+                cv.create_text(wn + 25, 12, text=cnt, anchor="w", fill=MUTED, font=(F_UI, 8, "bold"))
+                self.hist.window_create("end", window=cv, padx=2, pady=2)
+            w(("\n", ""))
         if n["hist"]:
             w(("O QUE FEZ POR ÚLTIMO\n", "h"))
+            wide = max(len(h[1]) for h in n["hist"])
             for ts, name, tg in n["hist"]:
-                w((hhmm(ts) + "  ", "f"), (name, "b"), (("  " + tg) if tg else "", "m"), ("\n", ""))
+                tag = "k" + name
+                self.hist.tag_configure(tag, foreground=tool_color(name), font=(F_MONO, 8, "bold"),
+                                        background=mix(PANEL, tool_color(name), .14))
+                tg = " ".join((tg or "").split())
+                head, tail = "", tg
+                if name in ("Read", "Edit", "Write", "NotebookEdit") and ("\\" in tg or "/" in tg):
+                    cut = max(tg.rfind("\\"), tg.rfind("/")) + 1  # arquivo em destaque, pasta apagada
+                    head, tail = tg[cut:], "  " + tg[:cut]
+                # shortcut: corta em 70 caracteres fixos, medir a largura do Text se o cartão ficar bem mais largo
+                tail = tail if len(head + tail) <= 70 else tail[:max(0, 69 - len(head))] + "…"
+                w((hhmm(ts) + "  ", ("hts", "hrow")),(f" {name:<{wide}} ", tag), ("  ", ""),
+                  (head, "hfile"), (tail, "hcmd"), ("\n", "hrow"))
         if not n["tools"] and not n["hist"]:
             w(("Nada por aqui ainda.\n", "f"))
 
