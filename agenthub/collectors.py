@@ -25,6 +25,16 @@ def headroom(fresh=False):
         return dict(up=False)
 
 
+def latest_version():
+    """Versão publicada no GitHub (branch main). Só lê um arquivo público; não gasta token."""
+    try:
+        url = "https://raw.githubusercontent.com/VictorMaglhs/agenthub/main/.claude-plugin/plugin.json"
+        with urllib.request.urlopen(url, timeout=4) as r:
+            return json.load(r).get("version")
+    except Exception:
+        return None
+
+
 def rtk():
     if not RTK.exists():
         return None

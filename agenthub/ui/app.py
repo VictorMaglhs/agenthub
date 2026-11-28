@@ -6,12 +6,14 @@ import datetime as dt
 import json
 import re
 import subprocess
+import sys
 import threading
 import time
 import webbrowser
 from pathlib import Path
 
-from ..collectors import headroom, open_sessions, plugins, rtk, settings, tips, total
+from .. import __version__
+from ..collectors import headroom, latest_version, open_sessions, plugins, rtk, settings, tips, total
 from ..config import CLAUDE, HEADROOM_URL, MAC, NOWIN, PROJECTS, SCAN_S, SLOW_S, WIN, kill_tree
 from ..store import AVUL, AVULSAS, IMG_DIR, ROOTS, STATE_FILE, cur_ws, load_arq, load_hidden, load_names, load_roots, load_state, prefs, project_dirs, save_arq, save_fork, save_hidden, save_name, utc_now, workspaces, ws_set
 from ..theme import BAD, BG, C_ACTIVE, C_ALERT, C_HUB, C_PROJ, FAINT, F_MONO, F_UI, LINE, MODES, MUTED, OK, PANEL, STATE, TEXT, WARN, fmt, heavy, hhmm, mix, tool_color
@@ -39,6 +41,10 @@ def resets(iso):
         return f"renova em {mins // 60}h{mins % 60:02d} ({t:%H:%M})"
     dias = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"][t.weekday()]
     return f"renova {dias} {t:%d/%m %H:%M}"
+
+
+def _ver(s):
+    return tuple(int(x) for x in re.findall(r"\d+", s or ""))
 
 
 class App:
@@ -164,6 +170,9 @@ class App:
                             "f": dict(foreground=FAINT, font=(F_UI, 8)), "b": dict(font=(F_UI, 9, "bold")),
                             "ok": dict(foreground=OK), "alert": dict(foreground=C_ALERT, font=(F_UI, 9, "bold")),
                             "warn": dict(foreground=WARN), "bad": dict(foreground=BAD),
+                            "cmd": dict(font=(F_MONO, 8), foreground=TEXT, background=BG, lmargin1=10, lmargin2=10,
+                                        rmargin=10, spacing1=2, spacing3=10),
+                            "cmdt": dict(foreground=FAINT, font=(F_UI, 7), spacing1=4),
                             **{k: dict(foreground=c, font=(F_UI, 8, "bold")) for k, (_, c) in STATE.items()}}.items():
                 t_.tag_configure(tag, **kw)
         self._out = self.txt
@@ -234,6 +243,9 @@ class App:
         self.ws_btn.cv.config(bg=BG)
         self._ws_label()
         self.ws_btn.place(x=16, y=16)
+        self.ver_btn = RoundButton(r, "", self._self_update, C_HUB, fg=BG, h=30, padx=14, font=(F_UI, 9, "bold"))
+        self.ver_btn.cv.config(bg=BG)
+        threading.Thread(target=self._check_version, daemon=True).start()
         import tkinter.font as tkf
         self._kfont, self._mods = tkf.Font(font=(F_UI, 8, "bold")), set()
         self.keys_cv = tk.Canvas(r, width=270, height=10, bg=BG, highlightthickness=0)
@@ -863,6 +875,41 @@ class App:
         w.grab_set()
         w.wait_window()
         return out.get("v")
+
+    def _check_version(self):
+        """Aberto pelo plugin e com versão nova no GitHub: mostra o botão de atualizar."""
+        if "cache" not in Path(__file__).parts:  # rodando da pasta do projeto: já é o código mais novo
+            return
+        v = latest_version()
+        if v and _ver(v) > _ver(__version__):
+            self._new_ver = v
+            self.root.after(0, lambda: (self.ver_btn.config(text=f"⬆  Versão {v} disponível · atualizar"),
+                                        self.ver_btn.place(relx=0.5, y=16, anchor="n")))
+
+    def _self_update(self):
+        """claude plugin update (não gasta token) e reabre na versão nova, se nenhuma conversa estiver andando."""
+        if getattr(self, "_updating", False):
+            return
+        self._updating = True
+        self.ver_btn.config(text="⬆  Atualizando…")
+
+        def run():
+            ok = all(subprocess.run([CLAUDE, "plugin", *a], capture_output=True, timeout=180,
+                                    creationflags=NOWIN).returncode == 0
+                     for a in (["marketplace", "update", "agenthub"], ["update", "agenthub@agenthub"]))
+            new = Path(__file__).resolve().parents[3] / self._new_ver / "agenthub.pyw"
+            self.root.after(0, done, ok, new)
+
+        def done(ok, new):
+            self._updating = False
+            if not ok:
+                return self.ver_btn.config(text="✖  Não atualizou: claude plugin update agenthub@agenthub")
+            if not new.exists() or any(ch.get("busy") for ch in self.chats.values()):
+                return self.ver_btn.config(text="✔  Atualizado: feche e abra o /agenthub")
+            self._save_state(True)  # antes de abrir a nova: ela já lê janela, nó e aba de agora
+            subprocess.Popen([sys.executable, str(new), "--launch"], creationflags=NOWIN)
+            self.root.destroy()
+        threading.Thread(target=run, daemon=True).start()
 
     def _pin(self, i):
         net = self.net
@@ -2101,5 +2148,5 @@ class App:
         hist = [h for h in owner.get("hist", []) if h[1] == n["name"]]
         if hist:
             w(("ÚLTIMAS VEZES\n", "h"))
-            for ts, _, tg in hist:
-                w((hhmm(ts) + "  ", "f"), (tg or "—", "m"), ("\n", ""))
+            for ts, _, tg in hist:  # hora em cima, comando num bloco de código com recuo: lê como um console
+                w((hhmm(ts) + "\n", "cmdt"), (" " + " ".join((tg or "—").split()) + " \n", "cmd"))
