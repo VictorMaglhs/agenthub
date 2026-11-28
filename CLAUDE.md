@@ -36,6 +36,7 @@ python tools/bateria.py --sem-janela
 ```
 
 A bateria roda: unittest → pyflakes → selftest real → `claude plugin validate .` → `tools/demo_gui.py`.
+O validate mostra o aviso `ICON_MISSING` (falta `.claude-plugin/icon.png`, PNG quadrado ≥ 512 px): esperado, não reprova.
 O `demo_gui.py` aponta `USERPROFILE`/`HOME` para uma pasta falsa criada por `tools/demo_home.py`
 (5 projetos, sessões trabalhando/esperando/fechada, subagentes, uma sessão com contexto de 165k, sessões fora das
 workspaces) e confere:
