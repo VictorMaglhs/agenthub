@@ -272,7 +272,6 @@ class App:
 
     def _menu(self, e):
         """Menu do botão direito: ações do nó clicado (se houver) e as ações gerais do monitor."""
-        tk = self.tk
         if getattr(self, "_pop", None):
             self._pop.destroy()
         i = self.net.hit(e.x, e.y) if e.widget is self.net.cv else None

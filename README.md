@@ -207,13 +207,15 @@ AgentHub/
 │       ├── net.py         # a rede (Canvas)
 │       └── app.py         # janela, painel, chat, ⚙
 ├── agenthub.pyw           # atalho: duplo clique / pythonw
-└── tests/                 # python -m unittest
+├── tests/                 # python -m unittest
+├── tools/                 # bateria.py, dados de demonstração, teste da janela
+└── CLAUDE.md              # contexto para quem desenvolve com o Claude Code
 ```
 
 Regra das camadas: `config` → `theme`/`store` → `transcripts`/`collectors` → `ui`. Nada fora de `ui/` importa Tkinter.
 
 1. Faça um fork e crie uma branch.
-2. Rode `python -m unittest` e `python agenthub.pyw --selftest` antes de abrir o PR.
+2. Rode `python tools/bateria.py` antes de abrir o PR (testes, autoteste, plugin e a janela com dados de demonstração).
 3. Descreva o que mudou e, se for visual, anexe um print.
 
 ---
