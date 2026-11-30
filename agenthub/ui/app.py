@@ -1587,8 +1587,10 @@ class App:
             ch.setdefault("allow", set()).update(den)
             ch["busy"] = True
             self._say(ch, "ok", f"Liberado: {', '.join(den)}. Continuando…")
+            # no automático o classificador ignora --allowedTools e bloqueia de novo: a continuação liberada roda em acceptEdits
+            mode2 = ["--permission-mode", "acceptEdits"] if edits == "auto" else mode
             cmd = [CLAUDE, "-p", "--output-format", "stream-json", "--verbose", "--resume", ch["sid"],
-                   "--allowedTools", ",".join(sorted(ch["allow"]))] + mode + (["--model", ch["model"]] if ch.get("model") else [])
+                   "--allowedTools", ",".join(sorted(ch["allow"]))] + mode2 + (["--model", ch["model"]] if ch.get("model") else [])
             self._run(ch, cmd, c["cwd"], f"Liberei {', '.join(den)}. Continue a tarefa de onde parou.")
         ch["seen"] = utc_now()  # o que o monitor mandou já está no log: não repetir como "fora do monitor"
         if c.get("proj") and ch["sid"] and self.chats.get(c["key"]) is ch:
