@@ -43,6 +43,10 @@ appmod.rtk = lambda: None
 jsonl = list((Path.home() / ".claude/projects").rglob("*.jsonl"))
 lines_before = {f: f.read_bytes().count(b"\n") for f in jsonl}
 
+from agenthub import i18n  # noqa: E402
+from agenthub.ui.widgets import install_i18n  # noqa: E402
+i18n.load(i18n.pick(os.environ.get("AGENTHUB_LANG", "pt")))  # AGENTHUB_LANG=en gera os prints em inglês
+install_i18n()
 a = appmod.App()
 r = a.root
 r.geometry("1400x860+40+40")

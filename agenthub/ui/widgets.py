@@ -1,6 +1,7 @@
 """Widgets Tkinter arredondados, abas, roda do mouse e markdown básico no Text."""
 import re
 
+from ..i18n import tr
 from ..theme import BG, C_HUB, F_UI, LINE, MUTED, PANEL, TEXT, mix
 
 
@@ -58,6 +59,7 @@ class RoundButton:
     def __init__(self, parent, text, command, color, fg=BG, h=30, padx=16, font=(F_UI, 9, "bold")):
         import tkinter as tk, tkinter.font as tkf
         self.cv = tk.Canvas(parent, height=h, bg=PANEL, highlightthickness=0, bd=0, cursor="hand2")
+        text = tr(text)
         self.text, self.cmd, self.color, self.fg, self.h, self.font = text, command, color, fg, h, font
         self.state, self.hover, self._f, self.padx = "normal", False, tkf.Font(font=font), padx
         self._fit()
@@ -80,8 +82,8 @@ class RoundButton:
             self.cmd()
 
     def config(self, state=None, text=None, color=None):
-        if text is not None and text != self.text:
-            self.text = text
+        if text is not None and tr(text) != self.text:
+            self.text = tr(text)
             self._fit()
         self.state, self.color = state or self.state, color or self.color
         self.draw()
@@ -161,3 +163,21 @@ class Tabs:
         self.pages[nm].pack(fill="both", expand=True)
         if self.on_change:
             self.on_change(nm)
+
+
+def install_i18n():
+    """Traduz na hora de desenhar: opção text= de qualquer widget e item de Canvas (_options devolve uma tupla
+    plana ('-text', valor, ...)) e Text.insert."""
+    import tkinter as tk
+    _opt, _ins = tk.Misc._options, tk.Text.insert
+
+    def options(self, cnf, kw=None):
+        o = list(_opt(self, cnf, kw))
+        for i in range(len(o) - 1):
+            if o[i] == "-text":
+                o[i + 1] = tr(o[i + 1])
+        return tuple(o)
+
+    def insert(self, index, chars, *tags):
+        return _ins(self, index, tr(chars), *tags)
+    tk.Misc._options, tk.Text.insert = options, insert

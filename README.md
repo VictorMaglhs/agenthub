@@ -109,6 +109,30 @@ Ele lê suas sessões sem abrir janela e mostra algo como `ok: 7 sessões, 38 su
 
 ---
 
+## 🌍 Idiomas
+
+O AgentHub vem em **português** (padrão) e **inglês**. Na primeira abertura ele usa o idioma do sistema, se houver pacote; senão, português.
+
+| Como | Exemplo |
+|---|---|
+| No plugin | `/agenthub --lang en` (fica salvo para as próximas aberturas) |
+| Pela linha de comando | `python agenthub.pyw --lang en` |
+| Variável de ambiente | `AGENTHUB_LANG=en python agenthub.pyw` |
+| Na janela | ⚙ → **Ações** → **Idioma / Language** (reabre sozinho no idioma escolhido) |
+
+Ordem de escolha: `--lang` → `AGENTHUB_LANG` → última escolha → idioma do sistema → português.
+
+**Outro idioma?** Copie `agenthub/lang/en.json` para `agenthub/lang/<código>.json` (ex.: `es.json`) e traduza só os valores à direita
+(a chave é o texto original em português). Para uso pessoal, ponha o arquivo em `~/.agenthub/lang/` (vale sem mexer no plugin).
+O que não estiver no pacote aparece em português, então dá para traduzir aos poucos. Pull requests com novos idiomas são bem-vindos.
+
+> Limite atual: os textos fixos da interface (menus, abas, botões, atalhos, estados, comandos `/`) estão traduzidos; algumas mensagens
+> montadas na hora (avisos, confirmações, dicas com números) ainda saem em português. O conteúdo das conversas nunca é traduzido.
+
+![Painel Ações em inglês](docs/screenshots/en/painel-acoes.png)
+
+---
+
 ## 🧭 Como usar
 
 ### Na rede
@@ -208,6 +232,8 @@ AgentHub/
 │   ├── __main__.py        # entrada: janela, --selftest, --launch
 │   ├── config.py          # plataforma, caminhos do Claude Code, tempos
 │   ├── theme.py           # cores, fontes, estados, formatação
+│   ├── i18n.py            # idiomas: pacote JSON "texto em português" → tradução
+│   ├── lang/              # pacotes de idioma (en.json)
 │   ├── store.py           # estado em ~/.agenthub (prefs, workspaces, nomes, arquivo)
 │   ├── transcripts.py     # leitura dos .jsonl e montagem do grafo
 │   ├── collectors.py      # Headroom, RTK, sessões abertas, dicas

@@ -12,7 +12,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from .. import __version__
+from .. import __version__, i18n
 from ..collectors import headroom, latest_version, open_sessions, plugins, project_files, rtk, settings, tips, total
 from ..config import CLAUDE, HEADROOM_URL, MAC, NOWIN, PROJECTS, SCAN_S, SLOW_S, WIN, kill_tree
 from ..store import AVUL, AVULSAS, IMG_DIR, ROOTS, STATE_FILE, cur_ws, load_arq, load_hidden, load_names, load_roots, load_state, prefs, project_dirs, save_arq, save_fork, save_hidden, save_name, utc_now, workspaces, ws_set
@@ -209,6 +209,13 @@ class App:
         tk.Label(self.ptabs.pages["Ações"], text="Dica: o botão direito do mouse abre estas ações em qualquer lugar. "
                  "Os atalhos ficam à esquerda da rede; segure Shift ou Ctrl para ver os que valem agora.", bg=PANEL, fg=FAINT, font=(F_UI, 8), wraplength=280,
                  justify="left").pack(anchor="w", padx=16, pady=(10, 0))
+        tk.Label(self.ptabs.pages["Ações"], text="Idioma / Language", bg=PANEL, fg=MUTED,
+                 font=(F_UI, 8, "bold")).pack(anchor="w", padx=16, pady=(14, 2))
+        lg = tk.Frame(self.ptabs.pages["Ações"], bg=PANEL)
+        lg.pack(fill="x", padx=12)
+        for c in i18n.available():
+            RoundButton(lg, c.upper(), lambda c=c: self._set_lang(c), C_HUB if c == i18n.code else LINE,
+                        fg=BG if c == i18n.code else TEXT, h=24, padx=10, font=(F_UI, 8, "bold")).pack(side="left", padx=(4, 0))
         tk.Label(self.ptabs.pages["Ações"], text="Perguntar antes de", bg=PANEL, fg=MUTED,
                  font=(F_UI, 8, "bold")).pack(anchor="w", padx=16, pady=(14, 2))
         self._confirm_vars = {}
@@ -294,7 +301,7 @@ class App:
         show = not self.panel.winfo_manager() if show is None else show
         if show:
             self.panel.place(relx=1, x=-16, y=64, anchor="ne", width=460,
-                             height=min(430, max(260, self.root.winfo_height() - 80)))
+                             height=min(500, max(260, self.root.winfo_height() - 80)))
             self.panel.lift()
             self.tk.Misc.lift(self.gear)  # Canvas.lift mexe nos itens, não no widget
             self._gear_draw()
@@ -909,7 +916,16 @@ class App:
             self.root.after(0, lambda: self.root.after(30 * 60_000, threading.Thread(target=self._check_version, daemon=True).start))
 
     def _chk_label(self, extra=None):
-        self.chk_btn.config(text=extra or f"v{__version__} · buscar atualizações")
+        self.chk_btn.config(text=extra or f"v{__version__} · {i18n.tr('buscar atualizações')}")
+
+    def _set_lang(self, c):
+        """Grava o idioma e reabre o app (os textos são montados na abertura)."""
+        if c == i18n.code or any(ch.get("busy") for ch in self.chats.values()):
+            return
+        i18n.save(c)
+        self._save_state(True)
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve().parents[2] / "agenthub.pyw"), "--launch"], creationflags=NOWIN)
+        self.root.destroy()
 
     def _manual_check(self):
         """Botão do canto: olha o GitHub agora; versão nova → atualiza e reabre, senão avisa um instante e volta."""
@@ -925,9 +941,9 @@ class App:
                 self._checking = False
                 if v and _ver(v) > _ver(__version__):
                     self._new_ver = v
-                    self._chk_label(f"atualizando para v{v}…")
+                    self._chk_label(f"{i18n.tr('atualizando para')} v{v}…")
                     return self._self_update()
-                self._chk_label(f"✔ v{__version__} já é a última" if v else "✖ sem conexão com o GitHub")
+                self._chk_label(f"✔ v{__version__} {i18n.tr('já é a última')}" if v else "✖ sem conexão com o GitHub")
                 self.root.after(3000, self._chk_label)
             self.root.after(0, done)
         threading.Thread(target=run, daemon=True).start()
@@ -935,7 +951,7 @@ class App:
     def _offer_update(self, v):
         if getattr(self, "_updating", False):
             return
-        self.ver_btn.config(text=f"⬆  Versão {v} disponível · atualizar")
+        self.ver_btn.config(text=f"⬆  {i18n.tr('Versão')} {v} {i18n.tr('disponível · atualizar')}")
         self.ver_btn.place(relx=0.5, y=16, anchor="n")
         if getattr(self, "_auto_tried", None) != v and not any(ch.get("busy") for ch in self.chats.values()):
             self._auto_tried = v  # uma tentativa automática por versão; falhou, fica o botão
@@ -1163,7 +1179,7 @@ class App:
     def _fit_floats(self):
         H = self.root.winfo_height()
         if self.panel.winfo_manager():
-            self.panel.place_configure(height=min(430, max(260, H - 80)))
+            self.panel.place_configure(height=min(500, max(260, H - 80)))
         if self.card.winfo_manager():
             i = self.card.place_info()
             if int(i["y"]) + int(i["height"]) > H - 8:

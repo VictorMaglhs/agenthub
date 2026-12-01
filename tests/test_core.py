@@ -31,3 +31,18 @@ class Core(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class I18n(unittest.TestCase):
+    def test_traduz_preservando_icone_e_quebra(self):
+        from agenthub import i18n
+        i18n.load("en")
+        try:
+            self.assertEqual(i18n.tr("Conversa"), "Chat")
+            self.assertEqual(i18n.tr("⏻  Fechar"), "⏻  Close")
+            self.assertEqual(i18n.tr("TOKENS\n"), "TOKENS\n")
+            self.assertEqual(i18n.tr("texto fora do pacote"), "texto fora do pacote")
+            self.assertEqual(i18n.pick("xx"), i18n.pick())  # idioma sem pacote cai no padrão
+        finally:
+            i18n.load("pt")
+        self.assertEqual(i18n.tr("Conversa"), "Conversa")

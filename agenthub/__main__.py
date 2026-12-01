@@ -4,6 +4,7 @@ import sys
 import time
 from pathlib import Path
 
+from . import i18n
 from .collectors import total
 from .config import WIN
 from .theme import fmt
@@ -39,12 +40,18 @@ def launch():
 
 
 def main():
+    a = sys.argv
+    if "--lang" in a and a.index("--lang") + 1 < len(a):  # --lang en: usa e guarda como escolha
+        i18n.save(i18n.pick(a[a.index("--lang") + 1]))
+    i18n.load(i18n.pick())
     if "--selftest" in sys.argv:
         selftest()
     elif "--launch" in sys.argv:
         launch()
     else:
         from .ui.app import App
+        from .ui.widgets import install_i18n
+        install_i18n()
         App().root.mainloop()
 
 
