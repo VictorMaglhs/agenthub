@@ -1,6 +1,8 @@
 """Coletores lentos: Headroom, RTK, sessões abertas, settings e dicas de consumo."""
 import json
+import os
 import subprocess
+import time
 import urllib.request
 
 from .config import CLAUDE, HEADROOM_URL, HOME, NOWIN, PLUGINS, RTK
@@ -61,6 +63,34 @@ def settings():
         return json.loads((HOME / ".claude/settings.json").read_text(encoding="utf-8"))
     except Exception:
         return {}
+
+
+_FILES = {}
+_SKIP = {".git", "node_modules", "vendor", "__pycache__", ".venv", "venv", "dist", "build", ".idea", ".next"}
+
+
+def project_files(cwd):
+    """Arquivos e pastas do projeto para o @ do chat (pastas terminam em /). Respeita o .gitignore; lê só o disco."""
+    hit = _FILES.get(cwd)
+    if hit and time.time() - hit[0] < 15:
+        return hit[1]
+    files = []
+    try:
+        out = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=cwd, capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=8, creationflags=NOWIN)
+        files = out.stdout.splitlines() if out.returncode == 0 else []
+    except Exception:
+        pass
+    if not files:  # sem git: percorre o disco pulando as pastas pesadas
+        # shortcut: 20 mil arquivos no máximo, sem .gitignore fora de repositório git
+        for root, dirs, fs in os.walk(cwd):
+            dirs[:] = [d for d in dirs if d not in _SKIP]
+            files += [os.path.relpath(os.path.join(root, f), cwd).replace("\\", "/") for f in fs]
+            if len(files) > 20_000:
+                break
+    dirs = {"/".join(f.split("/")[:k]) + "/" for f in files for k in range(1, len(f.split("/")))}
+    _FILES[cwd] = (time.time(), sorted(dirs) + files)
+    return _FILES[cwd][1]
 
 
 def plugins():

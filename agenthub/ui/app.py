@@ -13,7 +13,7 @@ import webbrowser
 from pathlib import Path
 
 from .. import __version__
-from ..collectors import headroom, latest_version, open_sessions, plugins, rtk, settings, tips, total
+from ..collectors import headroom, latest_version, open_sessions, plugins, project_files, rtk, settings, tips, total
 from ..config import CLAUDE, HEADROOM_URL, MAC, NOWIN, PROJECTS, SCAN_S, SLOW_S, WIN, kill_tree
 from ..store import AVUL, AVULSAS, IMG_DIR, ROOTS, STATE_FILE, cur_ws, load_arq, load_hidden, load_names, load_roots, load_state, prefs, project_dirs, save_arq, save_fork, save_hidden, save_name, utc_now, workspaces, ws_set
 from ..theme import BAD, BG, C_ACTIVE, C_ALERT, C_HUB, C_PROJ, FAINT, F_MONO, F_UI, LINE, MODES, MUTED, OK, PANEL, STATE, TEXT, WARN, fmt, heavy, hhmm, mix, tool_color
@@ -1451,7 +1451,7 @@ class App:
     def _on_enter(self, e):
         if self.slash.winfo_manager():  # ajuste: fecha; comando: completa (se já é o nome, envia)
             kind, k = self._slash_items[self._slash_i]
-            if kind == "set" or k != self.inp.get("1.0", "end").strip():
+            if kind != "cmd" or k != self.inp.get("1.0", "end").strip():
                 return self._slash_pick()
         self._send()
         return "break"
@@ -1487,6 +1487,10 @@ class App:
                                           "Shift_R", "Control_L", "Control_R", "ISO_Left_Tab"):
             return
         t = self.inp.get("1.0", "end").strip()
+        at = re.search(r"(?:^|\s)@(\S*)$", self.inp.get("insert linestart", "insert"))  # shortcut: caminho com espaço não completa
+        if at:
+            return self._file_update(at.group(1))
+        self._files = False
         if not t.startswith("/") or " " in t or "\n" in t:
             return self._slash_hide()
         q = t.lower()
@@ -1501,6 +1505,23 @@ class App:
         if not self.slash.winfo_manager():
             self.slash.place(in_=self.inpbox.cv, x=0, y=-6, relwidth=1, anchor="sw")
             self.slash.tk.call("raise", self.slash._w)  # Canvas.lift() é o raise de itens, não da janela
+
+    def _file_update(self, q):
+        """@ no texto: arquivos e pastas do projeto no mesmo popup do /; Tab/Enter completam o caminho."""
+        ql = q.lower()
+
+        def rank(p):
+            base = p.rstrip("/").rsplit("/", 1)[-1].lower()
+            return (0 if base.startswith(ql) else 1 if ql in base else 2, not p.endswith("/"), len(p))
+        hits = sorted((p for p in project_files(self.cur["cwd"] if self.cur else str(AVULSAS)) if ql in p.lower()), key=rank)
+        self._slash_items = [("file", p) for p in hits[:80]]
+        self._files, self._slash_i, self._slash_top = True, 0, 0
+        if not self._slash_items:
+            return self._slash_hide()
+        self._slash_draw()
+        if not self.slash.winfo_manager():
+            self.slash.place(in_=self.inpbox.cv, x=0, y=-6, relwidth=1, anchor="sw")
+            self.slash.tk.call("raise", self.slash._w)
 
     def _defaults(self):
         """Modelo e esforço que o Claude Code usa sem pedir nada (settings.json), como o app mostra ao abrir sessão nova."""
@@ -1536,7 +1557,7 @@ class App:
         import tkinter.font as tkf
         cv, items, vis = self.slash, self._slash_items, 7
         sets = [k for kind, k in items if kind == "set"]
-        cmds = [k for kind, k in items if kind == "cmd"]
+        cmds = [k for kind, k in items if kind in ("cmd", "file")]
         ci = self._slash_i - len(sets)  # rolagem: a linha escolhida sempre à vista
         if ci >= 0:
             self._slash_top = min(max(self._slash_top, ci - vis + 1), ci)
@@ -1583,13 +1604,18 @@ class App:
             cv.create_line(12, y + 4, w - 12, y + 4, fill=LINE)
             y += 9
         if cmds:
-            cv.create_text(16, y + 13, text="Comandos", anchor="w", fill=FAINT, font=(F_UI, 9))
+            cv.create_text(16, y + 13, text="Arquivos" if getattr(self, "_files", False) else "Comandos", anchor="w", fill=FAINT, font=(F_UI, 9))
             y += 26
             f = tkf.Font(font=(F_UI, 9))
             for n, name in enumerate(cmds[self._slash_top:self._slash_top + vis]):
                 row(y, 30, len(sets) + self._slash_top + n)
-                t1 = cv.create_text(16, y + 15, text=name, anchor="w", fill=TEXT, font=(F_UI, 10))
-                x, d = cv.bbox(t1)[2] + 12, self._slash_desc.get(name, "")
+                if getattr(self, "_files", False):
+                    base = name.rstrip("/").rsplit("/", 1)[-1] + ("/" if name.endswith("/") else "")
+                    label, d = base, name[:len(name) - len(base)]
+                else:
+                    label, d = name, self._slash_desc.get(name, "")
+                t1 = cv.create_text(16, y + 15, text=label, anchor="w", fill=TEXT, font=(F_UI, 10))
+                x = cv.bbox(t1)[2] + 12
                 if f.measure(d) > w - 20 - x:
                     while d and f.measure(d + "…") > w - 20 - x:
                         d = d[:-1]
@@ -1641,6 +1667,13 @@ class App:
         if not self.slash.winfo_manager():
             return None
         kind, k = self._slash_items[self._slash_i]
+        if kind == "file":
+            at = re.search(r"@\S*$", self.inp.get("insert linestart", "insert"))
+            self.inp.delete(f"insert - {len(at.group(0))} chars", "insert")
+            self.inp.insert("insert", "@" + k + ("" if k.endswith("/") else " "))
+            self._slash_update()  # pasta: segue listando o que tem dentro
+            self.inp.focus_set()
+            return "break"
         self.inp.delete("1.0", "end")
         if kind == "cmd":
             self.inp.insert("1.0", k + " ")
