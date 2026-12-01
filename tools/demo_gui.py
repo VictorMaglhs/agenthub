@@ -2,6 +2,7 @@
 
 Rode pelo tools/bateria.py (ele cria a pasta falsa e aponta USERPROFILE/HOME para ela).
 Direto: USERPROFILE=<pasta> HOME=<pasta> python tools/demo_gui.py <sids.json> <pasta dos prints>"""
+import time
 import datetime as dt
 import json
 import os
@@ -155,6 +156,14 @@ def t_painel_check():
 
 def t_menu_check():
     check("menu do botão direito abre", a._pop is not None and a._pop.winfo_exists())
+    a._pop.deiconify()
+    a._pop.lift()
+    a._pop.update()
+    a._pop.attributes("-topmost", True)
+    a._pop.focus_force()  # sem foco o menu se fecha (FocusOut) antes do print
+    for _ in range(10):  # deixa o Windows pintar o menu antes do print
+        r.update()
+        time.sleep(0.05)
     shot("menu.png")
     a._pop.destroy()
     a._pop = None
