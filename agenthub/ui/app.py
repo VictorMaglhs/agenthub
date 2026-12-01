@@ -17,7 +17,7 @@ from ..collectors import headroom, latest_version, open_sessions, plugins, rtk, 
 from ..config import CLAUDE, HEADROOM_URL, MAC, NOWIN, PROJECTS, SCAN_S, SLOW_S, WIN, kill_tree
 from ..store import AVUL, AVULSAS, IMG_DIR, ROOTS, STATE_FILE, cur_ws, load_arq, load_hidden, load_names, load_roots, load_state, prefs, project_dirs, save_arq, save_fork, save_hidden, save_name, utc_now, workspaces, ws_set
 from ..theme import BAD, BG, C_ACTIVE, C_ALERT, C_HUB, C_PROJ, FAINT, F_MONO, F_UI, LINE, MODES, MUTED, OK, PANEL, STATE, TEXT, WARN, fmt, heavy, hhmm, mix, tool_color
-from ..transcripts import Transcripts, _defs_in, epoch, last_compact, old_sessions, slash_cmds, target, tool_label, turns_of
+from ..transcripts import EFFORTS, Transcripts, _defs_in, epoch, last_compact, old_sessions, slash_cmds, target, tool_label, turns_of
 from ..ui.net import Net
 from ..ui.widgets import RoundBox, RoundButton, Tabs, bind_wheel, md_insert, rounded, wheel_up
 
@@ -573,8 +573,7 @@ class App:
             self.ctabs.select("Conversa")
             self._say(ch, "aviso", f"⑂ Criando a ramificação ({'trechos escolhidos' if mode.get() == 'pick' else 'conversa inteira'})…")
             self._say(ch, "você", show)
-            threading.Thread(target=self._dispatch_then_next, args=(ch, c, msg, ch.get("mode", "manual")),
-                             daemon=True).start()
+            threading.Thread(target=self._dispatch_then_next, args=(ch, c, msg, self.mode), daemon=True).start()
 
         RoundButton(bar, "⑂  Criar ramificação", criar, C_HUB, h=30, padx=16, font=(F_UI, 9, "bold")).pack(side="right")
         RoundButton(bar, "Cancelar", w.destroy, LINE, fg=TEXT, h=30, padx=16, font=(F_UI, 9)).pack(side="right", padx=8)
@@ -1076,7 +1075,7 @@ class App:
         if ch.get("busy"):
             return
         self.chats["a:avulso"] = dict(log=[("dica", "Pergunta nova: sessão nova em ~/.claude/avulsas.")], busy=False,
-                                      sid=None, mode=ch.get("mode", "manual"), model=ch.get("model"))
+                                      sid=None, model=ch.get("model"), effort=ch.get("effort"))
         self._shown = None
         self.show_details()
         self.inp.focus_set()
@@ -1167,7 +1166,7 @@ class App:
             return b
         tool_btn("+", self._attach, font=(F_UI, 12))
         tool_btn("/", self._slash_open, font=(F_UI, 10, "bold"))
-        self.mode = "manual"
+        self.mode = prefs().get("mode") if prefs().get("mode") in MODES else "manual"
         self.chat_bar = bar = tk.Frame(cf, bg=PANEL)
         self.edit_btn = RoundButton(bar, MODES["manual"][0], self._cycle_mode, MODES["manual"][1], fg=TEXT, h=28,
                                     padx=12, font=(F_UI, 9, "bold"))
@@ -1250,11 +1249,11 @@ class App:
         return "break"
 
     def _cycle_mode(self, e=None):
-        """Shift+Tab, como no Claude Code: pede permissão → aceita edições → só planeja → automático. Fica salvo na conversa."""
+        """Shift+Tab, como no Claude Code: pede permissão → aceita edições → só planeja → automático.
+        Vale para todas as conversas (fila, sessão nova, ramificação) e fica salvo para a próxima abertura."""
         ks = list(MODES)
         self.mode = ks[(ks.index(self.mode) + 1) % len(ks)]
-        if self.cur:
-            self.chats.setdefault(self.cur["key"], dict(log=[], busy=False, sid=None))["mode"] = self.mode
+        prefs(mode=self.mode)
         self._mode_label()
         return "break"
 
@@ -1312,9 +1311,6 @@ class App:
         self.ctabs.btns["Conversa"].config(text="Conversa  ●" if ch["busy"] else "Conversa")
         self.send_btn.config(text="■" if ch["busy"] else "↑", color=BAD if ch["busy"] else C_HUB)
         self.model_btn.config(text=f"{ch.get('model') or 'modelo padrão'}  ▾")
-        if self.mode != ch.get("mode", "manual"):
-            self.mode = ch.get("mode", "manual")
-            self._mode_label()
         ctx = self._chat_ctx(c, ch)
         if ch["busy"]:  # mostra se está andando ou travado
             now = time.time()
@@ -1511,6 +1507,16 @@ class App:
             ch["model"] = msg.split()[1] if len(msg.split()) > 1 else None
             self._say(ch, "dica", f"Modelo das próximas mensagens: {ch['model'] or 'padrão do agente'}.")
             return
+        if word == "/effort":
+            v = msg.split()[1].lower() if len(msg.split()) > 1 else None
+            if v and v not in EFFORTS:
+                return self._say(ch, "erro", f"Esforço inválido: {v}. Use {', '.join(EFFORTS)} (ou só /effort para o padrão).")
+            ch["effort"] = v
+            return self._say(ch, "dica", f"Esforço das próximas mensagens: {v or 'padrão do Claude Code'}.")
+        if word == "/usage":
+            self._toggle_panel(True)
+            self.ptabs.select("Uso")
+            return
         imgs = [f for tag, f in self.imgs.items() if tag in msg]
         self.imgs = {}
         if ch["busy"]:
@@ -1528,7 +1534,7 @@ class App:
         ch["busy"], ch["t0"] = True, time.time()
         if not said:
             self._say(ch, "você", msg)
-        threading.Thread(target=self._dispatch_then_next, args=(ch, c, msg, ch.get("mode", "manual"), imgs),
+        threading.Thread(target=self._dispatch_then_next, args=(ch, c, msg, self.mode, imgs),
                          daemon=True).start()
 
     def _dispatch_then_next(self, ch, c, *a):
@@ -1576,8 +1582,8 @@ class App:
             msg = f"Delegue ao subagente {c['via']} (ferramenta Agent) e me traga a resposta dele: {msg}"
         mode = ["--permission-mode", edits] if edits != "manual" else []
         cmd += mode
-        if ch.get("model"):
-            cmd += ["--model", ch["model"]]
+        extra = (["--model", ch["model"]] if ch.get("model") else []) + (["--effort", ch["effort"]] if ch.get("effort") else [])
+        cmd += extra
         if ch.get("allow"):
             cmd += ["--allowedTools", ",".join(sorted(ch["allow"]))]
         t0 = time.time()
@@ -1590,7 +1596,7 @@ class App:
             # no automático o classificador ignora --allowedTools e bloqueia de novo: a continuação liberada roda em acceptEdits
             mode2 = ["--permission-mode", "acceptEdits"] if edits == "auto" else mode
             cmd = [CLAUDE, "-p", "--output-format", "stream-json", "--verbose", "--resume", ch["sid"],
-                   "--allowedTools", ",".join(sorted(ch["allow"]))] + mode2 + (["--model", ch["model"]] if ch.get("model") else [])
+                   "--allowedTools", ",".join(sorted(ch["allow"]))] + mode2 + extra
             self._run(ch, cmd, c["cwd"], f"Liberei {', '.join(den)}. Continue a tarefa de onde parou.")
         ch["seen"] = utc_now()  # o que o monitor mandou já está no log: não repetir como "fora do monitor"
         if c.get("proj") and ch["sid"] and self.chats.get(c["key"]) is ch:
@@ -1665,6 +1671,8 @@ class App:
                         tail.append(line.strip())
                     continue
                 ch["sid"] = d.get("session_id") or ch["sid"]
+                if d.get("subtype") == "init" and d.get("slash_commands") and d["slash_commands"] != prefs().get("cli_cmds"):
+                    prefs(cli_cmds=d["slash_commands"])  # comandos da versão instalada: o / mostra os novos sozinho
                 if d.get("type") == "assistant":
                     for b in (d.get("message") or {}).get("content") or []:
                         if b.get("type") == "text" and b.get("text", "").strip():

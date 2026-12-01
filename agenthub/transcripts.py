@@ -69,7 +69,19 @@ def old_sessions(proj, skip, limit=25):
 
 
 APP_CMDS = {"/compact": "resume a conversa e libera contexto", "/clear": "começa uma conversa nova neste painel",
-            "/model": "troca o modelo das próximas mensagens (ex.: /model sonnet)"}
+            "/model": "troca o modelo das próximas mensagens (ex.: /model sonnet)",
+            "/effort": "esforço das próximas mensagens: low, medium, high, xhigh, max (vazio = padrão)",
+            "/usage": "abre ⚙ → Uso (tokens de hoje, cache, saída)"}
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# do Claude Code no terminal; a lista real da versão instalada chega no início de cada resposta (prefs "cli_cmds")
+CLI_CMDS = {"/context": "uso do contexto", "/cost": "custo da sessão", "/init": "cria o CLAUDE.md do projeto",
+            "/review": "revisa um PR", "/security-review": "revisão de segurança das mudanças",
+            "/pr-comments": "comentários do PR", "/release-notes": "novidades da versão", "/memory": "memória (CLAUDE.md)",
+            "/agents": "subagentes", "/mcp": "servidores MCP", "/hooks": "hooks", "/permissions": "regras de permissão",
+            "/config": "configurações", "/status": "versão, modelo e conta", "/doctor": "diagnóstico da instalação",
+            "/help": "ajuda", "/export": "exporta a conversa", "/add-dir": "adiciona pasta de trabalho",
+            "/plugin": "plugins", "/resume": "retoma sessão", "/rewind": "volta a um ponto da conversa",
+            "/todos": "lista de tarefas", "/statusline": "linha de status", "/login": "entrar", "/logout": "sair"}
 
 
 def _desc(f):
@@ -80,8 +92,11 @@ def _desc(f):
 
 
 def slash_cmds(cwd):
-    """Comandos de / que funcionam no modo sem tela: os do app + skills e comandos do usuário, do projeto e de plugins."""
-    out = dict(APP_CMDS)
+    """Comandos de /: os do Claude Code (lista da versão instalada), os do app, skills e comandos do usuário,
+    do projeto e de plugins."""
+    out = {"/" + k.lstrip("/"): "comando do Claude Code" for k in prefs().get("cli_cmds", [])}
+    out.update(CLI_CMDS)
+    out.update(APP_CMDS)
     for base in [HOME / ".claude"] + ([Path(cwd) / ".claude"] if cwd else []):
         for f in base.glob("skills/*/SKILL.md"):
             out["/" + f.parent.name] = _desc(f)
