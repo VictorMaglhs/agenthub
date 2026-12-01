@@ -1,6 +1,6 @@
 {
   "name": "agenthub",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Rede ao vivo das suas sessões, subagentes e ferramentas do Claude Code, com consumo de tokens e chat por sessão.",
   "author": { "name": "VictorMaglhs" },
   "license": "MIT",

@@ -20,6 +20,9 @@ Gratuito, open source e roda no **Windows, macOS e Linux**.
 | 🕸️ **Rede viva** | Cada projeto, sessão, subagente e ferramenta vira um nó. Quem está trabalhando pulsa; as conexões acendem quando uma ferramenta é usada. |
 | 📊 **Consumo de tokens** | Quanto cada sessão e cada agente gastou hoje, tamanho do contexto e alerta quando passa de 150k (hora de compactar). |
 | 💬 **Chat por sessão** | Clique numa sessão e continue a conversa dali mesmo — com modo de permissão, modelo e contexto à vista. |
+| ⌨️ **Comandos e arquivos** | `/` abre os comandos do Claude Code (os do seu terminal, inclusive de versões novas) com ajustes deslizantes de esforço, modelo e permissão; `@` completa arquivos e pastas do projeto, respeitando o `.gitignore`. |
+| ✎ **Editar mensagens** | Corrija uma mensagem enviada: a conversa continua dali, numa sessão nova com o contexto anterior. |
+| 🔄 **Atualiza sozinho** | Aberto pelo plugin, confere o GitHub a cada 30 min e reabre na versão nova quando nenhuma conversa está andando. |
 | ⑂ **Ramificar conversas** | Crie uma cópia de uma conversa para testar outro caminho sem perder a original. |
 | 🗂️ **Workspaces** | Separe grupos de pastas (trabalho, pessoal…) e alterne com `Ctrl+1..9`. |
 | 📦 **Arquivo** | Esconda conversas antigas sem apagar nada; elas voltam sozinhas se forem usadas de novo. |
@@ -39,6 +42,10 @@ Gratuito, open source e roda no **Windows, macOS e Linux**.
 | Painel de uso | Menu de ações |
 |---|---|
 | ![Uso](docs/screenshots/painel-uso.png) | ![Menu](docs/screenshots/menu.png) |
+
+| Comandos com `/` |
+|---|
+| ![Comandos](docs/screenshots/slash.png) |
 
 ---
 

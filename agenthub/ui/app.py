@@ -892,14 +892,26 @@ class App:
         return out.get("v")
 
     def _check_version(self):
-        """Aberto pelo plugin e com versão nova no GitHub: mostra o botão de atualizar."""
+        """Aberto pelo plugin: de 30 em 30 min olha o GitHub. Versão nova: mostra o botão e atualiza sozinho
+        (só com nenhuma conversa andando; senão o botão fica e a próxima rodada tenta de novo)."""
         if "cache" not in Path(__file__).parts:  # rodando da pasta do projeto: já é o código mais novo
             return
-        v = latest_version()
-        if v and _ver(v) > _ver(__version__):
-            self._new_ver = v
-            self.root.after(0, lambda: (self.ver_btn.config(text=f"⬆  Versão {v} disponível · atualizar"),
-                                        self.ver_btn.place(relx=0.5, y=16, anchor="n")))
+        try:
+            v = latest_version()
+            if v and _ver(v) > _ver(__version__):
+                self._new_ver = v
+                self.root.after(0, self._offer_update, v)
+        finally:
+            self.root.after(0, lambda: self.root.after(30 * 60_000, threading.Thread(target=self._check_version, daemon=True).start))
+
+    def _offer_update(self, v):
+        if getattr(self, "_updating", False):
+            return
+        self.ver_btn.config(text=f"⬆  Versão {v} disponível · atualizar")
+        self.ver_btn.place(relx=0.5, y=16, anchor="n")
+        if getattr(self, "_auto_tried", None) != v and not any(ch.get("busy") for ch in self.chats.values()):
+            self._auto_tried = v  # uma tentativa automática por versão; falhou, fica o botão
+            self._self_update()
 
     def _self_update(self):
         """claude plugin update (não gasta token) e reabre na versão nova, se nenhuma conversa estiver andando."""
