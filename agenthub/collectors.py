@@ -30,8 +30,10 @@ def headroom(fresh=False):
 def latest_version():
     """Versão publicada no GitHub (branch main). Só lê um arquivo público; não gasta token."""
     try:
-        url = "https://raw.githubusercontent.com/VictorMaglhs/agenthub/main/.claude-plugin/plugin.json"
-        with urllib.request.urlopen(url, timeout=4) as r:
+        # API, não raw.githubusercontent: o raw fica ~5 min em cache e mostrava a versão anterior
+        url = "https://api.github.com/repos/VictorMaglhs/agenthub/contents/.claude-plugin/plugin.json"
+        req = urllib.request.Request(url, headers={"Accept": "application/vnd.github.raw+json"})
+        with urllib.request.urlopen(req, timeout=4) as r:
             return json.load(r).get("version")
     except Exception:
         return None

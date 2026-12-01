@@ -253,9 +253,10 @@ class App:
         self.ws_btn.place(x=16, y=16)
         self.ver_btn = RoundButton(r, "", self._self_update, C_HUB, fg=BG, h=30, padx=14, font=(F_UI, 9, "bold"))
         self.ver_btn.cv.config(bg=BG)
-        self.ver_lbl = tk.Label(r, text=f"v{__version__} · buscar atualizações", bg=BG, fg=FAINT, font=(F_UI, 8), cursor="hand2")
-        self.ver_lbl.place(relx=1, rely=1, x=-10, y=-6, anchor="se")
-        self.ver_lbl.bind("<Button-1>", lambda e: self._manual_check())
+        self.chk_btn = RoundButton(r, "", self._manual_check, LINE, fg=MUTED, h=24, padx=10, font=(F_UI, 8))
+        self.chk_btn.cv.config(bg=BG)
+        self._chk_label()
+        self.chk_btn.place(relx=1, rely=1, x=-10, y=-8, anchor="se")
         threading.Thread(target=self._check_version, daemon=True).start()
         import tkinter.font as tkf
         self._kfont, self._mods = tkf.Font(font=(F_UI, 8, "bold")), set()
@@ -907,22 +908,27 @@ class App:
         finally:
             self.root.after(0, lambda: self.root.after(30 * 60_000, threading.Thread(target=self._check_version, daemon=True).start))
 
+    def _chk_label(self, extra=None):
+        self.chk_btn.config(text=extra or f"v{__version__} · buscar atualizações")
+
     def _manual_check(self):
-        """Botão do canto: olha o GitHub agora; versão nova → atualiza e reabre, senão avisa que já é a última."""
-        if getattr(self, "_updating", False):
+        """Botão do canto: olha o GitHub agora; versão nova → atualiza e reabre, senão avisa um instante e volta."""
+        if getattr(self, "_updating", False) or getattr(self, "_checking", False):
             return
-        self.ver_lbl.config(text="buscando…")
+        self._checking = True
+        self._chk_label("buscando…")
 
         def run():
             v = latest_version()
 
             def done():
+                self._checking = False
                 if v and _ver(v) > _ver(__version__):
                     self._new_ver = v
-                    self.ver_lbl.config(text=f"v{__version__} · atualizando para v{v}…")
-                    self._self_update()
-                else:
-                    self.ver_lbl.config(text=f"v{__version__} · " + ("já é a última" if v else "sem conexão com o GitHub"))
+                    self._chk_label(f"atualizando para v{v}…")
+                    return self._self_update()
+                self._chk_label(f"✔ v{__version__} já é a última" if v else "✖ sem conexão com o GitHub")
+                self.root.after(3000, self._chk_label)
             self.root.after(0, done)
         threading.Thread(target=run, daemon=True).start()
 
