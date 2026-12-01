@@ -1318,8 +1318,9 @@ class App:
         self._sync_hist(ch, ch.get("sid") or c.get("hub"))
         self.ctabs.btns["Conversa"].config(text="Conversa  ●" if ch["busy"] else "Conversa")
         self.send_btn.config(text="■" if ch["busy"] else "↑", color=BAD if ch["busy"] else C_HUB)
-        self.model_btn.config(text=f"{ch.get('model') or 'modelo padrão'}"
-                                   f"{' · ' + ch['effort'] if ch.get('effort') else ''}  ▾")
+        dm, de = self._defaults()
+        self.model_btn.config(text=f"{ch.get('model') or dm or 'modelo padrão'}"
+                                   f"{' · ' + (ch.get('effort') or de) if ch.get('effort') or de else ''}  ▾")
         ctx = self._chat_ctx(c, ch)
         if ch["busy"]:  # mostra se está andando ou travado
             now = time.time()
@@ -1445,13 +1446,19 @@ class App:
             self.slash.place(in_=self.inpbox.cv, x=0, y=-6, relwidth=1, anchor="sw")
             self.slash.tk.call("raise", self.slash._w)  # Canvas.lift() é o raise de itens, não da janela
 
+    def _defaults(self):
+        """Modelo e esforço que o Claude Code usa sem pedir nada (settings.json), como o app mostra ao abrir sessão nova."""
+        s = settings()
+        return str(s.get("model") or "").removeprefix("claude-") or None, s.get("effortLevel")
+
     def _setting(self, k):
         """(valores, nomes, índice atual) de um ajuste do popup do /."""
         ch = self.chats.get(self.cur["key"], {}) if self.cur else {}
+        dm, de = self._defaults()
         if k == "effort":
-            vals, names = (None,) + EFFORTS, ("Padrão", "Baixo", "Médio", "Alto", "Extra alto", "Máximo")
+            vals, names = (None,) + EFFORTS, (f"Padrão · {de}" if de else "Padrão", "Baixo", "Médio", "Alto", "Extra alto", "Máximo")
         elif k == "model":
-            vals, names = (None, "haiku", "sonnet", "opus"), ("Padrão", "Haiku", "Sonnet", "Opus")
+            vals, names = (None, "haiku", "sonnet", "opus"), (f"Padrão · {dm}" if dm else "Padrão", "Haiku", "Sonnet", "Opus")
         else:
             vals, names = tuple(MODES), ("Pede permissão", "Aceita edições", "Só planeja", "Automático")
         cur = self.mode if k == "mode" else ch.get(k)
