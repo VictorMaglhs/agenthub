@@ -117,6 +117,22 @@ def t_chat_check():
     log = a.chats.get(a.cur["key"], {}).get("log", [])
     check("chat traz o histórico do .jsonl", any("webhook" in str(x) for x in log), len(log))
     shot("chat.png")
+    a.inp.insert("1.0", "/eff")
+    a._slash_update()
+
+
+def t_slash_check():
+    it = a._slash_items
+    check("popup do /: ajuste Esforço em cima e /effort nos comandos",
+          a.slash.winfo_manager() == "place" and it[:1] == [("set", "effort")] and ("cmd", "/effort") in it, it[:4])
+    check("layout: popup do / inteiro dentro da janela", inside(a.slash))
+    shot("slash.png")
+    a._slash_adjust(1)
+    ch = a.chats[a.cur["key"]]
+    check("popup do /: → muda o esforço na hora", ch.get("effort") == "low", ch.get("effort"))
+    a._slash_pick()
+    check("popup do /: Enter no ajuste fecha e limpa", a.slash.winfo_manager() != "place" and not a.inp.get("1.0", "end").strip())
+    ch["effort"] = None
 
 
 def t_painel():
@@ -220,7 +236,7 @@ def t_fim():
     r.destroy()
 
 
-steps = [(9000, t_rede), (300, t_chat), (2500, t_chat_check), (300, t_painel), (2000, t_painel_check),
+steps = [(9000, t_rede), (300, t_chat), (2500, t_chat_check), (800, t_slash_check), (300, t_painel), (2000, t_painel_check),
          (1200, t_menu_check), (500, t_atalhos), (4000, t_avulsas_check), (1500, t_aba), (500, t_alerta),
          (3000, t_fim)]
 

@@ -21,6 +21,10 @@ from ..transcripts import EFFORTS, Transcripts, _defs_in, epoch, last_compact, o
 from ..ui.net import Net
 from ..ui.widgets import RoundBox, RoundButton, Tabs, bind_wheel, md_insert, rounded, wheel_up
 
+# ajustes que o popup do / mostra com controle deslizante: (chave, rótulo, o que digitado faz aparecer)
+SLASH_SETS = (("effort", "Esforço", ("/effort", "/esforço")), ("model", "Modelo", ("/model", "/modelo")),
+              ("mode", "Permissão", ("/permissions", "/permissão", "/mode", "/modo")))
+
 
 try:  # texto nítido em telas com escala (125%, 150%...)
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
@@ -1195,12 +1199,16 @@ class App:
         self.inp.bind("<Escape>", self._inp_esc)
         for k, d in (("<Down>", 1), ("<Up>", -1)):
             self.inp.bind(k, lambda e, d=d: self._slash_move(d))
+        for k, d in (("<Left>", -1), ("<Right>", 1)):
+            self.inp.bind(k, lambda e, d=d: self._slash_adjust(d))
         self.inp.bind("<Tab>", lambda e: self._slash_pick())
         self.inp.bind("<Shift-Tab>", self._cycle_mode)
-        self.slash = tk.Listbox(cf, bg=BG, fg=TEXT, selectbackground=C_HUB, selectforeground=BG, bd=0,
-                                highlightthickness=1, highlightbackground=LINE, font=(F_UI, 9), height=6,
-                                activestyle="none")
-        self.slash.bind("<ButtonRelease-1>", lambda e: self._slash_pick())
+        # popup do /, como no app do Claude: ajustes com controle deslizante em cima, comandos embaixo
+        self.slash = tk.Canvas(cf, bg=PANEL, highlightthickness=0, bd=0, height=10)
+        self.slash.bind("<Motion>", lambda e: self._slash_hit(e, False))
+        self.slash.bind("<ButtonRelease-1>", lambda e: self._slash_hit(e, True))
+        bind_wheel(self.slash, lambda e: self._slash_move(-1 if wheel_up(e) else 1))
+        self._slash_items, self._slash_i, self._slash_top, self._slash_hits, self._slash_dots = [], 0, 0, [], []
         self.cache_lbl = tk.Label(cf, text="", bg=PANEL, fg=WARN, font=(F_UI, 8), anchor="w", justify="left")
 
         self.chat_bar.pack(side="top", fill="x", pady=(0, 8))
@@ -1310,7 +1318,8 @@ class App:
         self._sync_hist(ch, ch.get("sid") or c.get("hub"))
         self.ctabs.btns["Conversa"].config(text="Conversa  ●" if ch["busy"] else "Conversa")
         self.send_btn.config(text="■" if ch["busy"] else "↑", color=BAD if ch["busy"] else C_HUB)
-        self.model_btn.config(text=f"{ch.get('model') or 'modelo padrão'}  ▾")
+        self.model_btn.config(text=f"{ch.get('model') or 'modelo padrão'}"
+                                   f"{' · ' + ch['effort'] if ch.get('effort') else ''}  ▾")
         ctx = self._chat_ctx(c, ch)
         if ch["busy"]:  # mostra se está andando ou travado
             now = time.time()
@@ -1383,9 +1392,10 @@ class App:
         self._send()
 
     def _on_enter(self, e):
-        sel = self.slash.curselection() if self.slash.winfo_manager() else ()
-        if sel and self._slash_items[sel[0]] != self.inp.get("1.0", "end").strip():  # completa; se já é o nome, envia
-            return self._slash_pick()
+        if self.slash.winfo_manager():  # ajuste: fecha; comando: completa (se já é o nome, envia)
+            kind, k = self._slash_items[self._slash_i]
+            if kind == "set" or k != self.inp.get("1.0", "end").strip():
+                return self._slash_pick()
         self._send()
         return "break"
 
@@ -1416,47 +1426,162 @@ class App:
             self.inp.insert("insert", tag + " ")
 
     def _slash_update(self, e=None):
-        if e is not None and e.keysym in ("Up", "Down", "Return", "Tab", "Escape"):
+        if e is not None and e.keysym in ("Up", "Down", "Left", "Right", "Return", "Tab", "Escape", "Shift_L",
+                                          "Shift_R", "Control_L", "Control_R", "ISO_Left_Tab"):
             return
         t = self.inp.get("1.0", "end").strip()
         if not t.startswith("/") or " " in t or "\n" in t:
             return self._slash_hide()
+        q = t.lower()
         cmds = slash_cmds(self.cur["cwd"] if self.cur else "")
-        hits = [k for k in sorted(cmds) if k.lower().startswith(t.lower())] or \
-               [k for k in sorted(cmds) if t[1:].lower() in k.lower()]
-        self._slash_items = hits[:40]
-        if not hits:
+        hits = [k for k in sorted(cmds) if k.lower().startswith(q)] or [k for k in sorted(cmds) if q[1:] in k.lower()]
+        sets = [k for k, _, keys in SLASH_SETS if any(x.startswith(q) for x in keys)]
+        self._slash_items = [("set", k) for k in sets] + [("cmd", k) for k in hits[:80]]
+        self._slash_desc, self._slash_i, self._slash_top = cmds, 0, 0
+        if not self._slash_items:
             return self._slash_hide()
-        self.slash.delete(0, "end")
-        for k in self._slash_items:
-            self.slash.insert("end", f"{k}   {cmds[k]}")
-        self.slash.selection_clear(0, "end")
-        self.slash.selection_set(0)
-        self.slash.config(height=min(6, len(hits)))
+        self._slash_draw()
         if not self.slash.winfo_manager():
-            self.slash.pack(side="bottom", fill="x", pady=(4, 0), after=self.inpbox.cv)
+            self.slash.place(in_=self.inpbox.cv, x=0, y=-6, relwidth=1, anchor="sw")
+            self.slash.tk.call("raise", self.slash._w)  # Canvas.lift() é o raise de itens, não da janela
+
+    def _setting(self, k):
+        """(valores, nomes, índice atual) de um ajuste do popup do /."""
+        ch = self.chats.get(self.cur["key"], {}) if self.cur else {}
+        if k == "effort":
+            vals, names = (None,) + EFFORTS, ("Padrão", "Baixo", "Médio", "Alto", "Extra alto", "Máximo")
+        elif k == "model":
+            vals, names = (None, "haiku", "sonnet", "opus"), ("Padrão", "Haiku", "Sonnet", "Opus")
+        else:
+            vals, names = tuple(MODES), ("Pede permissão", "Aceita edições", "Só planeja", "Automático")
+        cur = self.mode if k == "mode" else ch.get(k)
+        return vals, names, vals.index(cur) if cur in vals else 0  # shortcut: /model com nome completo aparece como Padrão
+
+    def _setting_set(self, k, i):
+        v = self._setting(k)[0][i]
+        if k == "mode":
+            self.mode = v
+            prefs(mode=v)
+            self._mode_label()
+        elif self.cur:
+            self.chats.setdefault(self.cur["key"], dict(log=[], busy=False, sid=None))[k] = v
+            self._chat_draw()
+        self._slash_draw()
+        return "break"
+
+    def _slash_draw(self):
+        import tkinter.font as tkf
+        cv, items, vis = self.slash, self._slash_items, 7
+        sets = [k for kind, k in items if kind == "set"]
+        cmds = [k for kind, k in items if kind == "cmd"]
+        ci = self._slash_i - len(sets)  # rolagem: a linha escolhida sempre à vista
+        if ci >= 0:
+            self._slash_top = min(max(self._slash_top, ci - vis + 1), ci)
+        self._slash_top = max(0, min(self._slash_top, len(cmds) - vis))
+        w = max(240, self.inpbox.cv.winfo_width())
+        h = 16 + (26 + 34 * len(sets) if sets else 0) + (9 if sets and cmds else 0) + \
+            (26 + 30 * min(vis, len(cmds)) if cmds else 0)
+        cv.config(height=h)
+        cv.delete("all")
+        rounded(cv, 1, 1, w - 1, h - 1, 12, fill="#161a22", outline=LINE)
+        self._slash_hits, self._slash_dots, y = [], [], 8
+
+        def row(y, rh, idx):
+            if idx == self._slash_i:
+                rounded(cv, 6, y + 1, w - 6, y + rh - 1, 8, fill=LINE, outline="")
+            self._slash_hits.append((y, y + rh, idx))
+
+        if sets:
+            cv.create_text(16, y + 13, text="Modelo", anchor="w", fill=FAINT, font=(F_UI, 9))
+            y += 26
+            for j, k in enumerate(sets):
+                row(y, 34, j)
+                vals, names, i = self._setting(k)
+                t1 = cv.create_text(16, y + 17, text=dict((a, b) for a, b, _ in SLASH_SETS)[k], anchor="w",
+                                    fill=TEXT, font=(F_UI, 10))
+                cv.create_text(cv.bbox(t1)[2] + 5, y + 17, text=f"({names[i]})", anchor="w", fill=MUTED, font=(F_UI, 10))
+                accent = MODES[self.mode][1] if k == "mode" and self.mode != "manual" else \
+                    C_HUB if k == "model" else "#fb923c"
+                gap, cy = 15, y + 17
+                x0 = w - 26 - gap * (len(vals) - 1)
+                for end, col in ((len(vals) - 1, "#0d1017"), (i, mix(accent, PANEL, 0.55))):  # trilho e parte cheia
+                    x2 = x0 + gap * end
+                    cv.create_oval(x0 - 10, cy - 10, x0 + 10, cy + 10, fill=col, outline="")
+                    cv.create_oval(x2 - 10, cy - 10, x2 + 10, cy + 10, fill=col, outline="")
+                    cv.create_rectangle(x0, cy - 10, x2, cy + 10, fill=col, outline="")
+                for n in range(len(vals)):
+                    px = x0 + gap * n
+                    r = 7 if n == i else 2
+                    cv.create_oval(px - r, cy - r, px + r, cy + r, outline="",
+                                   fill="#d6d9e0" if n == i else mix(MUTED, PANEL, 0.4))
+                    self._slash_dots.append((px, cy, j, n))
+                y += 34
+        if sets and cmds:
+            cv.create_line(12, y + 4, w - 12, y + 4, fill=LINE)
+            y += 9
+        if cmds:
+            cv.create_text(16, y + 13, text="Comandos", anchor="w", fill=FAINT, font=(F_UI, 9))
+            y += 26
+            f = tkf.Font(font=(F_UI, 9))
+            for n, name in enumerate(cmds[self._slash_top:self._slash_top + vis]):
+                row(y, 30, len(sets) + self._slash_top + n)
+                t1 = cv.create_text(16, y + 15, text=name, anchor="w", fill=TEXT, font=(F_UI, 10))
+                x, d = cv.bbox(t1)[2] + 12, self._slash_desc.get(name, "")
+                if f.measure(d) > w - 20 - x:
+                    while d and f.measure(d + "…") > w - 20 - x:
+                        d = d[:-1]
+                    d += "…"
+                cv.create_text(x, y + 15, text=d, anchor="w", fill=FAINT, font=(F_UI, 9))
+                y += 30
+
+    def _slash_hit(self, e, click):
+        """Mouse no popup: passar destaca a linha; clique no ponto escolhe o valor, no ajuste avança, no comando completa."""
+        if click:
+            for px, py, idx, n in self._slash_dots:
+                if abs(e.x - px) <= 8 and abs(e.y - py) <= 10:
+                    self._slash_i = idx
+                    return self._setting_set(self._slash_items[idx][1], n)
+        for y1, y2, idx in self._slash_hits:
+            if y1 <= e.y < y2:
+                if not click:
+                    if idx != self._slash_i:
+                        self._slash_i = idx
+                        self._slash_draw()
+                    return
+                self._slash_i = idx
+                kind, k = self._slash_items[idx]
+                if kind == "set":
+                    vals, _, i = self._setting(k)
+                    return self._setting_set(k, (i + 1) % len(vals))
+                return self._slash_pick()
 
     def _slash_hide(self):
         if self.slash.winfo_manager():
-            self.slash.pack_forget()
+            self.slash.place_forget()
 
     def _slash_move(self, d):
         if not self.slash.winfo_manager():
             return None
-        i = max(0, min(self.slash.size() - 1, (self.slash.curselection() or (0,))[0] + d))
-        self.slash.selection_clear(0, "end")
-        self.slash.selection_set(i)
-        self.slash.see(i)
+        self._slash_i = max(0, min(len(self._slash_items) - 1, self._slash_i + d))
+        self._slash_draw()
         return "break"
+
+    def _slash_adjust(self, d):
+        """← → num ajuste do popup: muda o valor na hora (como o controle deslizante do app do Claude)."""
+        if not self.slash.winfo_manager() or self._slash_items[self._slash_i][0] != "set":
+            return None
+        k = self._slash_items[self._slash_i][1]
+        vals, _, i = self._setting(k)
+        return self._setting_set(k, max(0, min(len(vals) - 1, i + d)))
 
     def _slash_pick(self):
         if not self.slash.winfo_manager():
             return None
-        sel = self.slash.curselection()
-        if sel:
-            self.inp.delete("1.0", "end")
-            self.inp.insert("1.0", self._slash_items[sel[0]] + " ")
-        self._slash_hide()
+        kind, k = self._slash_items[self._slash_i]
+        self.inp.delete("1.0", "end")
+        if kind == "cmd":
+            self.inp.insert("1.0", k + " ")
+        self._slash_hide()  # ajuste já valeu ao mexer: só fecha e limpa o que foi digitado
         self.inp.focus_set()
         return "break"
 
