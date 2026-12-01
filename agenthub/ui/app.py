@@ -952,7 +952,7 @@ class App:
             ok = all(subprocess.run([CLAUDE, "plugin", *a], capture_output=True, timeout=180,
                                     creationflags=NOWIN).returncode == 0
                      for a in (["marketplace", "update", "agenthub"], ["update", "agenthub@agenthub"]))
-            new = Path(__file__).resolve().parents[3] / self._new_ver / "agenthub.pyw"
+            new = PROJECTS.parent / "plugins/cache/agenthub/agenthub" / self._new_ver / "agenthub.pyw"  # vale também rodando da pasta do projeto
             self.root.after(0, done, ok, new)
 
         def done(ok, new):
