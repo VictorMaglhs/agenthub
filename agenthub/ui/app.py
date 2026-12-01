@@ -253,6 +253,9 @@ class App:
         self.ws_btn.place(x=16, y=16)
         self.ver_btn = RoundButton(r, "", self._self_update, C_HUB, fg=BG, h=30, padx=14, font=(F_UI, 9, "bold"))
         self.ver_btn.cv.config(bg=BG)
+        self.ver_lbl = tk.Label(r, text=f"v{__version__} · buscar atualizações", bg=BG, fg=FAINT, font=(F_UI, 8), cursor="hand2")
+        self.ver_lbl.place(relx=1, rely=1, x=-10, y=-6, anchor="se")
+        self.ver_lbl.bind("<Button-1>", lambda e: self._manual_check())
         threading.Thread(target=self._check_version, daemon=True).start()
         import tkinter.font as tkf
         self._kfont, self._mods = tkf.Font(font=(F_UI, 8, "bold")), set()
@@ -903,6 +906,25 @@ class App:
                 self.root.after(0, self._offer_update, v)
         finally:
             self.root.after(0, lambda: self.root.after(30 * 60_000, threading.Thread(target=self._check_version, daemon=True).start))
+
+    def _manual_check(self):
+        """Botão do canto: olha o GitHub agora; versão nova → atualiza e reabre, senão avisa que já é a última."""
+        if getattr(self, "_updating", False):
+            return
+        self.ver_lbl.config(text="buscando…")
+
+        def run():
+            v = latest_version()
+
+            def done():
+                if v and _ver(v) > _ver(__version__):
+                    self._new_ver = v
+                    self.ver_lbl.config(text=f"v{__version__} · atualizando para v{v}…")
+                    self._self_update()
+                else:
+                    self.ver_lbl.config(text=f"v{__version__} · " + ("já é a última" if v else "sem conexão com o GitHub"))
+            self.root.after(0, done)
+        threading.Thread(target=run, daemon=True).start()
 
     def _offer_update(self, v):
         if getattr(self, "_updating", False):

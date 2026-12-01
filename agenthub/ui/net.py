@@ -60,7 +60,7 @@ class Net:
         while mudou:  # agentes escondidos (geral ou neste nó) levam os filhos junto
             mudou = False
             for n in data:
-                if n["id"] not in gone and n["sub"] and n["id"] != root and (
+                if n["id"] not in gone and n["sub"] and n["id"] != root and not n["id"].startswith("#") and (
                         n["parent"] in gone or (n["parent"] in self.hide_agents) != self.no_agents):
                     gone.add(n["id"])
                     mudou = True
@@ -260,7 +260,7 @@ class Net:
             (x1, y1), (x2, y2) = self._s(self.pos[a]), self._s(self.pos[b])
             col = self.color(self.nodes[b])
             mx, my = (x1 + x2) / 2 - (y2 - y1) * 0.12, (y1 + y2) / 2 + (x2 - x1) * 0.12
-            cv.create_line(x1, y1, mx, my, x2, y2, smooth=True, fill=mix(col, BG, 0.4 if kind == "fork" else 0.62 if flow else 0.78),
+            cv.create_line(x1, y1, mx, my, x2, y2, smooth=True, fill=mix(col, BG, 0.4 if kind == "fork" else 0.62 if flow else 0.55 if kind == "proj" else 0.78),
                            width=2 if kind in ("fork", "proj", "trunk") else 1.4 if kind == "deleg" else 1,
                            dash=(2, 4) if kind == "avail" else (7, 4) if kind == "fork" else ())
             if flow:  # pulsos percorrendo a conexão, de quem delega/usa para o destino
