@@ -337,7 +337,11 @@ class App:
                 node += [("◎", "Abrir a rede deste projeto", lambda: self._focus(i[6:]), None),
                          ("🙈", "Ocultar da rede", lambda: self._set_hidden(i[6:], True), None)]
             if n["kind"] in ("hub", "agent"):
-                node.append(("⋯", "Esconder ferramentas" if i in self.net.expanded else "Mostrar ferramentas usadas",
+                node.append(("◇", "Mostrar agentes deste nó" if (i in self.net.hide_agents) != self.net.no_agents
+                             else "Esconder agentes deste nó",
+                             lambda: (self.net.hide_agents.symmetric_difference_update({i}), self.rebuild()), None, "G"))
+                node.append(("⋯", "Esconder ferramentas" if (i in self.net.expanded) != self.net.all_tools
+                             else "Mostrar ferramentas usadas",
                              lambda: (self.net.expanded.symmetric_difference_update({i}), self.rebuild()), None, "T"))
             node.append(("📍", "Soltar (a rede volta a organizar)", lambda: self._pin(i), None, "F")
                         if i in self.net.pinned else ("📌", "Fixar aqui", lambda: self._pin(i), None, "F"))
@@ -614,7 +618,9 @@ class App:
                 if ch.get("queue") and k in st["chats"]:
                     st["chats"][k]["draft"] = "\n\n".join([m for m, _ in ch["queue"]] + [ch.get("draft") or ""]).strip()
             st.setdefault("layout", {})[cur_ws()] = dict(pinned=net.pinned, moved=net.moved,
-                                                         expanded=sorted(net.expanded), focus=net.focus)
+                                                         expanded=sorted(net.expanded), focus=net.focus,
+                                                         all_tools=net.all_tools, no_agents=net.no_agents,
+                                                         hide_agents=sorted(net.hide_agents))
             zoom = self.root.state() == "zoomed"  # maximizada: guarda o tamanho normal, não o da tela
             st["win"] = dict(geometry=(st.get("win") or {}).get("geometry") if zoom else self.root.geometry(),
                              zoomed=zoom, top=bool(self.root.attributes("-topmost")),
@@ -666,6 +672,8 @@ class App:
         net.pinned = {k: tuple(v) for k, v in (lay.get("pinned") or {}).items()}
         net.moved = {k: tuple(v) for k, v in (lay.get("moved") or {}).items()}
         net.expanded = set(lay.get("expanded") or [])
+        net.all_tools, net.no_agents = bool(lay.get("all_tools")), bool(lay.get("no_agents"))
+        net.hide_agents = set(lay.get("hide_agents") or [])
 
     def _quit(self):
         self._save_state(True)
@@ -961,10 +969,11 @@ class App:
         acts = {"Return": open_, "space": open_, "F2": lambda: self._rename(i), "f": lambda: self._pin(i),
                 "r": lambda: self._fork(self._chat_target(n)) if conv else None,
                 "a": lambda: (open_(), self._archive()) if conv else None,
+                "g": lambda: (net.hide_agents.symmetric_difference_update({i}), self.rebuild()),
                 "t": lambda: (net.expanded.symmetric_difference_update({i}), self.rebuild())
                 if n["kind"] in ("hub", "agent") else None}
         mk = [m for m in net.marked if m in net.nodes]
-        if mk and k in ("R", "A", "F", "T"):
+        if mk and k in ("R", "A", "F", "T", "G"):
             convs = [m for m in mk if net.nodes[m]["kind"] == "hub" and not m.startswith("#")]
             if k == "R":
                 for m in convs:
@@ -976,6 +985,9 @@ class App:
             elif k == "F":
                 for m in mk:
                     self._pin(m)
+            elif k == "G":
+                net.hide_agents.symmetric_difference_update(mk)
+                self.rebuild()
             else:
                 net.expanded.symmetric_difference_update({m for m in mk if net.nodes[m]["kind"] in ("hub", "agent")})
                 self.rebuild()
@@ -984,7 +996,7 @@ class App:
             net.draw(time.time())
             self._keys_draw()
             return "break"
-        glob_ = {"F": self._unpin_all, "p": self._toggle_physics, "c": net.reset_view}
+        glob_ = {"T": lambda: self._flip("all_tools"), "G": lambda: self._flip("no_agents"), "F": self._unpin_all, "p": self._toggle_physics, "c": net.reset_view}
         if k in glob_:
             glob_[k]()
         elif n and k in acts:
@@ -992,6 +1004,12 @@ class App:
         else:
             return
         return "break"
+
+    def _flip(self, attr):
+        setattr(self.net, attr, not getattr(self.net, attr))
+        self.net.expanded.clear() if attr == "all_tools" else self.net.hide_agents.clear()  # exceções valiam para o estado antigo
+        self.rebuild()
+        self._keys_draw()
 
     def _keys_draw(self):
         """Atalhos fixos à esquerda. Com Shift/Ctrl segurado, só acendem os desse modificador que valem agora."""
@@ -1001,12 +1019,15 @@ class App:
         mk = [m for m in net.marked if m in net.nodes]
         convm = any(net.nodes[m]["kind"] == "hub" and not m.startswith("#") for m in mk)
         rows = [("Enter", "abrir", None, True), ("F", "fixar / soltar", None, True), ("F2", "renomear", None, True),
-                ("R", "ramificar", None, True), ("A", "arquivar", None, True), ("T", "ferramentas", None, True),
+                ("R", "ramificar", None, True), ("A", "arquivar", None, True), ("T", "ferramentas do nó", None, True),
+                ("G", "agentes do nó", None, True),
                 ("P", "física", None, True), ("C", "centralizar", None, True),
                 ("Shift+Tab", "trocar permissão", "Shift", bool(self.cur)),
                 ("Shift+botão dir.", "marcar nó", "Shift", True),
                 ("Shift+R / A", "ramificar / arquivar marcados", "Shift", convm),
-                ("Shift+F / T", "fixar / ferramentas marcados", "Shift", bool(mk)),
+                ("Shift+F / T / G", "fixar / ferramentas / agentes marcados", "Shift", bool(mk)),
+                ("Shift+T", "ferramentas de todos", "Shift", not mk),
+                ("Shift+G", "agentes de todos", "Shift", not mk),
                 ("Shift+F", "soltar todos", "Shift", not mk and bool(net.pinned)),
                 ("Ctrl+R", "atualizar", "Control", True),
                 ("Ctrl+1..9", "trocar workspace", "Control", len(workspaces()) > 1),

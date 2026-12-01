@@ -131,7 +131,9 @@ Ele lê suas sessões sem abrir janela e mostra algo como `ok: 7 sessões, 38 su
 | `F2` | renomear |
 | `R` | ramificar a conversa |
 | `A` | arquivar |
-| `T` | mostrar / esconder ferramentas |
+| `T` | mostrar / esconder ferramentas do nó |
+| `G` | mostrar / esconder os agentes do nó |
+| `Shift+T` / `Shift+G` | ferramentas / agentes de todos os nós (com nós marcados, só neles) |
 | `P` | ligar / desligar a física |
 | `C` | centralizar a visão |
 | `Shift` + botão direito | marcar vários nós |

@@ -23,6 +23,7 @@ class Net:
         self.sel, self.expanded, self.settle, self.drawn, self.focus = None, set(), 0, [], None
         self.moved, self._group = {}, []  # deslocamento que o usuário deu a nós com âncora
         self.pinned = {}  # nó -> casa fixada (F / botão direito); a física continua, mas segura ele firme lá
+        self.all_tools, self.no_agents, self.hide_agents = False, False, set()  # globais; o nó em expanded/hide_agents inverte
         self.dragging, self.marked = set(), set()  # marked: Shift + botão direito; Shift+R/A/F/T agem neles
         self._press, self.autofit = None, True
         self.physics, self.initial = prefs().get("physics", True), True  # desligada: só monta o layout inicial
@@ -50,6 +51,15 @@ class Net:
         if root:
             data = [dict(n) for n in data if n["id"] == root or
                     (not n["id"].startswith("#") and proj_of(n["cwd"]) == self.focus)]
+        gone, mudou = set(), True
+        while mudou:  # agentes escondidos (geral ou neste nó) levam os filhos junto
+            mudou = False
+            for n in data:
+                if n["id"] not in gone and n["sub"] and n["id"] != root and (
+                        n["parent"] in gone or (n["parent"] in self.hide_agents) != self.no_agents):
+                    gone.add(n["id"])
+                    mudou = True
+        data = [n for n in data if n["id"] not in gone]
         ids = {n["id"] for n in data}
         for n in data:
             n.pop("anchor", None)
@@ -110,7 +120,7 @@ class Net:
                     edges.append((p, n["id"], kind, n["st"] == "active"))
             for name, cnt, kind, at in n["tools"]:
                 recent = n["st"] == "active" and now - at < TOOL_RECENT_S
-                if n["id"] in self.expanded or recent:
+                if (n["id"] in self.expanded) != self.all_tools or recent:
                     tid = f"{n['id']}|{name}"
                     nodes[tid] = dict(id=tid, kind=kind, name=name, cnt=cnt, at=at, owner=n["id"],
                                       r=4 + min(4, math.log2(1 + cnt)), st="tool")
