@@ -11,6 +11,11 @@ from ..ui.widgets import bind_wheel, wheel_up
 
 
 # ---------- rede ----------
+_rng = random.Random(7)
+STARS = [(_rng.random(), _rng.random(), _rng.choice((0, 0, 1, 2)), _rng.random() * 6.28) for _ in range(170)]
+NEBULA = [(0.18, 0.25, 0.55, "#4c2a85"), (0.82, 0.7, 0.6, "#0e5f6b"), (0.55, 0.95, 0.4, "#6b2150")]  # x, y, raio, cor
+
+
 class Net:
     """Grafo de força no Canvas: sessões no centro, subagentes ligados a quem delegou, ferramentas sob demanda."""
 
@@ -223,11 +228,30 @@ class Net:
     def _s(self, p):
         return p[0] * self.z + self.ox, p[1] * self.z + self.oy
 
+    def _bg(self, t):
+        """Fundo: névoas coloridas, anéis de órbita no centro do layout e estrelas com paralaxe (acompanham o arrasto)."""
+        cv, W, H = self.cv, self.cv.winfo_width(), self.cv.winfo_height()
+        for nx, ny, nr, col in NEBULA:
+            cx, cy, R = (nx * W + self.ox * 0.05) % W, (ny * H + self.oy * 0.05) % H, nr * max(W, H) / 2
+            for k in range(24):
+                r = R * (1 - k / 24)
+                cv.create_oval(cx - r, cy - r, cx + r, cy + r, fill=mix(BG, col, 0.01 + 0.13 * (k / 24) ** 1.5), outline="")
+        for rad in (280, 560, 840):  # os raios do layout radial: projetos, sessões e o que sobra
+            r = rad * self.z
+            cv.create_oval(self.ox - r, self.oy - r, self.ox + r, self.oy + r, outline=mix(BG, "#8aa0ff", 0.09), dash=(2, 8))
+        for u, v, layer, ph in STARS:
+            par = (0.03, 0.08, 0.15)[layer]
+            x, y = (u * W + self.ox * par) % W, (v * H + self.oy * par) % H
+            b = 0.25 + 0.2 * layer + 0.25 * math.sin(t * (0.8 + layer * 0.4) + ph)
+            r = 0.7 + 0.5 * layer
+            cv.create_oval(x - r, y - r, x + r, y + r, fill=mix(BG, "#c9d6ff", max(0.05, min(1, b))), outline="")
+
     def draw(self, t):
         cv = self.cv
         if self.ox is None:
             self.ox, self.oy = cv.winfo_width() / 2, cv.winfo_height() / 2
         cv.delete("all")
+        self._bg(t)
         if not self.nodes:
             cv.create_text(cv.winfo_width() / 2, cv.winfo_height() / 2, fill=FAINT, font=(F_UI, 11),
                            text="Nenhuma sessão do Claude Code hoje.")

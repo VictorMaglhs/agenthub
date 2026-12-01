@@ -1025,7 +1025,7 @@ class App:
                 ("Shift+Tab", "trocar permissão", "Shift", bool(self.cur)),
                 ("Shift+botão dir.", "marcar nó", "Shift", True),
                 ("Shift+R / A", "ramificar / arquivar marcados", "Shift", convm),
-                ("Shift+F / T / G", "fixar / ferramentas / agentes marcados", "Shift", bool(mk)),
+                ("Shift+F/T/G", "marcados: fixar/ferram./agentes", "Shift", bool(mk)),
                 ("Shift+T", "ferramentas de todos", "Shift", not mk),
                 ("Shift+G", "agentes de todos", "Shift", not mk),
                 ("Shift+F", "soltar todos", "Shift", not mk and bool(net.pinned)),
