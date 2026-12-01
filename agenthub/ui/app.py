@@ -1148,6 +1148,9 @@ class App:
         self.log.tag_bind("copiar", "<Enter>", lambda e: self.log.config(cursor="hand2"))
         self.log.tag_bind("copiar", "<Leave>", lambda e: self.log.config(cursor="arrow"))
         self.log.tag_bind("copiar", "<ButtonRelease-1>", self._copy_block)
+        self.log.tag_configure("editar", foreground=FAINT, font=(F_UI, 8))
+        self.log.tag_bind("editar", "<Enter>", lambda e: self.log.config(cursor="hand2"))
+        self.log.tag_bind("editar", "<Leave>", lambda e: self.log.config(cursor="arrow"))
         # Text desabilitado não pega foco sozinho: sem isso o Ctrl+C ia para a caixa de digitar
         self.log.bind("<ButtonPress-1>", lambda e: self.log.focus_set(), add="+")
 
@@ -1363,13 +1366,45 @@ class App:
                                     "contexto dela.\n\n" if c.get("via") else f"Fale com {c['name']}.\n\n") +
                             "Enter envia  ·  Shift+Enter quebra linha\n/ mostra os comandos  ·  Ctrl+V cola imagem\n"
                             "Shift+Tab troca o modo  ·  Esc ou ■ interrompe", "dica")
-        for tag, text in ch["log"]:
+        for i, (tag, text) in enumerate(ch["log"]):
             if tag == "agente":
                 md_insert(self.log, text, tag)
             else:
-                self.log.insert("end", ("você: " if tag == "você" else "você (na fila): " if tag == "fila" else "→ " if tag == "ferramenta" else "") + text + "\n", tag)
+                self.log.insert("end", ("você: " if tag == "você" else "você (na fila): " if tag == "fila" else "→ " if tag == "ferramenta" else "") + text, tag)
+                if tag == "você":
+                    et = f"ed{i}"
+                    self.log.insert("end", "  ✎ editar", ("editar", et))
+                    self.log.tag_bind(et, "<ButtonRelease-1>", lambda e, i=i: self._edit_msg(i))
+                self.log.insert("end", "\n", tag)
         self.log.config(state="disabled")
         self.log.see("end")
+
+    def _edit_msg(self, i):
+        """✎: devolve a mensagem para a caixa e corta a conversa ali. O claude -p não volta atrás numa sessão,
+        então o reenvio abre uma sessão nova com as trocas anteriores resumidas na mensagem."""
+        c = self.cur
+        ch = self.chats.get(c["key"]) if c else None
+        if not ch or ch["busy"] or i >= len(ch["log"]):
+            return
+        antes = ch["log"][:i]
+        pares, ask = [], None
+        for tag, t in antes:
+            if tag == "você":
+                ask = t
+            elif tag == "agente" and ask:
+                pares.append((ask, t))
+                ask = None
+        ch["prefix"] = ("Contexto da conversa até aqui (resumido):" + "".join(
+            f"\n- Pedido: {' '.join(a.split())[:1500]}\n  Resposta: {' '.join(r.split())[:2500]}" for a, r in pares[-12:])
+            + "\n\n---\n") if pares else None
+        ch["sid"], ch["fork"] = None, ("pick" if c["hub"] else None)
+        text = ch["log"][i][1]
+        del ch["log"][i:]
+        self._say(ch, "dica", "✎ Editando: ao enviar, segue numa sessão nova com o contexto anterior." if pares
+                  else "✎ Editando: ao enviar, começa uma sessão nova.")
+        self.inp.delete("1.0", "end")
+        self.inp.insert("1.0", text)
+        self.inp.focus_set()
 
     def _compact(self):
         """Janela aberta não recebe comando de fora: fecha o processo dela (conversa fica salva) e compacta a original."""
@@ -1712,6 +1747,8 @@ class App:
                 self._say(ch, "aviso", "Sessão aberta no app: esta conversa segue numa cópia com o mesmo contexto.")
         if c.get("via") and not msg.startswith("/"):  # a sessão delega ao agente e mantém o contexto
             msg = f"Delegue ao subagente {c['via']} (ferramenta Agent) e me traga a resposta dele: {msg}"
+        if ch.get("prefix"):
+            msg, ch["prefix"] = ch["prefix"] + msg, None
         mode = ["--permission-mode", edits] if edits != "manual" else []
         cmd += mode
         extra = (["--model", ch["model"]] if ch.get("model") else []) + (["--effort", ch["effort"]] if ch.get("effort") else [])
